@@ -1,28 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
 import type { Message, Status } from './components/ChatPanel'
+import { Dashboard } from './components/Dashboard'
 import { RecordPanel } from './components/RecordPanel'
 import { SavedVisits } from './components/SavedVisits'
 import { TopBar } from './components/TopBar'
+import type { Screen } from './components/TopBar'
 import { t } from './data/prompts'
 import type { PromptKey } from './data/prompts'
-import type { Channel, EngineState, Lang, StepResult } from './domain/types'
+import { buildRegister } from './domain/register'
+import { computeStats } from './domain/stats'
+import type { Channel, EngineState, Lang, StepResult, Woman } from './domain/types'
 import { extractContext, initialState, step } from './engine/conversation'
 import { extract } from './engine/extractor'
+import { hasServerVoice } from './engine/language'
 import { changedFields, quickReplies } from './engine/quickReplies'
-import { listVisits, saveVisit } from './store/visits'
+import { listVisits, saveVisit, submitVisits } from './store/visits'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
 import type { Health } from './voice/api'
 import { canRecord, createServerRecognizer } from './voice/serverStt'
 import { createRecognizer, pickBestAlternative, sttSupported } from './voice/stt'
-import type { Recognizer, SpeechErrorKind } from './voice/stt'
+import type { Recognizer, SpeechErrorKind, SpeechResult } from './voice/stt'
 import { createSpeaker, ttsSupported } from './voice/tts'
 import type { Speaker } from './voice/tts'
-
-function start(lang: Lang): StepResult {
-  return step(initialState(lang), { type: 'NEW_VISIT' })
-}
 
 const ERROR_NOTICE: Record<SpeechErrorKind, PromptKey> = {
   permission: 'ui.permission',
@@ -34,23 +35,28 @@ const ERROR_NOTICE: Record<SpeechErrorKind, PromptKey> = {
 interface SubmitOptions {
   channel: Channel
   speechConfidence?: number
+  detectedLang?: Lang | null
 }
 
 const clock = (lang: Lang) =>
-  new Date().toLocaleTimeString(lang === 'hi' ? 'hi-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  new Date().toLocaleTimeString(`${lang}-IN`, { hour: '2-digit', minute: '2-digit', hour12: false })
 
 export default function App() {
+  const [saved, setSaved] = useState<SavedVisit[]>(() => listVisits())
+  // The register is built only from visits this worker has saved. It starts empty.
+  const register = useMemo<Woman[]>(() => buildRegister(saved), [saved])
+  const registerRef = useRef(register)
+  registerRef.current = register
+  const stats = useMemo(() => computeStats(saved), [saved])
+
   const first = useRef<StepResult | null>(null)
-  if (!first.current) first.current = start('hi')
+  if (!first.current) first.current = step(initialState('hi', true), { type: 'NEW_VISIT' }, [])
 
   const [engine, setEngine] = useState<EngineState>(first.current.state)
-  const [messages, setMessages] = useState<Message[]>([
-    { id: 1, who: 'app', text: first.current.say, at: clock('hi') },
-  ])
+  const [messages, setMessages] = useState<Message[]>([{ id: 1, who: 'app', text: first.current.say, at: clock('hi') }])
   const [stamps, setStamps] = useState<Record<string, number>>({})
-  const [screen, setScreen] = useState<'visit' | 'saved'>('visit')
+  const [screen, setScreen] = useState<Screen>('visit')
   const [tab, setTab] = useState<'chat' | 'record'>('chat')
-  const [saved, setSaved] = useState<SavedVisit[]>(() => listVisits())
 
   const [processing, setProcessing] = useState(false)
   const [listening, setListening] = useState(false)
@@ -59,8 +65,9 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null)
   const [soundOn, setSoundOn] = useState(true)
-  // Which server speech services are configured (Gnani). Without them the app uses the browser's own.
-  const [health, setHealth] = useState<Health>({ stt: false, tts: false })
+
+  // Which server services are configured. Without them the app uses the browser's own speech.
+  const [health, setHealth] = useState<Health>({ stt: false, tts: false, llm: false })
   const healthRef = useRef(health)
   const micSupported = (health.stt && canRecord()) || sttSupported()
 
@@ -82,6 +89,8 @@ export default function App() {
     })
   }
   const speaker = speakerRef.current
+  const nextId = useRef(2)
+  const stampCounter = useRef(0)
 
   useEffect(() => {
     void fetchHealth().then((h) => {
@@ -89,8 +98,6 @@ export default function App() {
       setHealth(h)
     })
   }, [])
-  const nextId = useRef(2)
-  const stampCounter = useRef(0)
 
   const push = (who: Message['who'], text: string, lang: Lang) => {
     if (!text) return
@@ -115,15 +122,21 @@ export default function App() {
     if (soundRef.current) speaker.speak(text, lang)
   }
 
-  // Tell her once if this device has no voice for the chosen language.
+  /** A visit the engine just saved goes into the saved list. */
+  const keepSaved = (r: StepResult) => {
+    if (!r.ui.savedVisit) return
+    saveVisit(r.ui.savedVisit)
+    setSaved(listVisits())
+  }
+
+  // Tell her if there is no voice for the language being spoken back.
   useEffect(() => {
     const check = () => {
-      if (health.tts) return setVoiceNotice(null)
-      if (!ttsSupported()) return setVoiceNotice(t(engine.lang, 'ui.noVoice'))
-      if (window.speechSynthesis.getVoices().length === 0) return // voices still loading
-      setVoiceNotice(
-        speaker.hasVoice(engine.lang) ? null : t(engine.lang, engine.lang === 'hi' ? 'ui.noVoice' : 'ui.noVoiceEn'),
-      )
+      const lang = engine.lang
+      if (speaker.hasVoice(lang)) return setVoiceNotice(null)
+      // browser voices may still be loading
+      if (ttsSupported() && window.speechSynthesis.getVoices().length === 0 && !hasServerVoice(lang)) return setVoiceNotice(null)
+      setVoiceNotice(t(lang, hasServerVoice(lang) ? 'ui.noVoice' : 'ui.noVoiceLang'))
     }
     check()
     if (!ttsSupported()) return
@@ -147,20 +160,22 @@ export default function App() {
       const cur = engineRef.current
       const heard = text.trim()
       if (heard) push('her', heard, cur.lang)
-      const extracted = heard ? await extract(heard, extractContext(cur)) : undefined
-      const r = step(cur, {
-        type: 'UTTERANCE',
-        text,
-        channel: opts.channel,
-        speechConfidence: opts.speechConfidence,
-        extracted,
-      })
+      const extracted = heard ? await extract(heard, extractContext(cur), { llm: healthRef.current.llm }) : undefined
+      const r = step(
+        cur,
+        {
+          type: 'UTTERANCE',
+          text,
+          channel: opts.channel,
+          speechConfidence: opts.speechConfidence,
+          detectedLang: opts.detectedLang ?? undefined,
+          extracted,
+        },
+        registerRef.current,
+      )
       commit(r)
       reply(r.say, r.state.lang)
-      if (r.ui.savedVisit) {
-        saveVisit(r.ui.savedVisit)
-        setSaved(listVisits())
-      }
+      keepSaved(r)
     } finally {
       busyRef.current = false
       setProcessing(false)
@@ -175,11 +190,11 @@ export default function App() {
     setInterim('')
     const handlers = {
       onInterim: setInterim,
-      onResult: (r: Parameters<Parameters<typeof createRecognizer>[1]['onResult']>[0]) => {
+      onResult: (r: SpeechResult) => {
         const best = pickBestAlternative(r.alternatives, extractContext(engineRef.current))
         const text = best?.text ?? r.text
         const confidence = best?.confidence ?? r.confidence
-        void submit(text, { channel: 'speech', speechConfidence: confidence > 0 ? confidence : undefined })
+        void submit(text, { channel: 'speech', speechConfidence: confidence > 0 ? confidence : undefined, detectedLang: r.language })
       },
       onError: (kind: SpeechErrorKind) => {
         setProcessing(false)
@@ -193,9 +208,12 @@ export default function App() {
       // the clip is being transcribed on the server: show "Thinking" and keep the mic off
       onTranscribing: () => setProcessing(true),
     }
-    // Prefer the server (Gnani) when it is configured: it does not depend on Chrome's own speech service.
-    const lang = engineRef.current.lang
-    const rec = (healthRef.current.stt ? createServerRecognizer(lang, handlers) : null) ?? createRecognizer(lang, handlers)
+    const { lang, langAuto } = engineRef.current
+    // Prefer the server (Gnani) when it is configured: it does not depend on Chrome's own speech
+    // service, and it can tell which language she spoke.
+    const serverOk = healthRef.current.stt && (langAuto || hasServerVoice(lang))
+    const names = registerRef.current.map((w) => w.name)
+    const rec = (serverOk ? createServerRecognizer(langAuto ? 'auto' : lang, names, handlers) : null) ?? createRecognizer(lang, handlers)
     if (!rec) return
     recRef.current = rec
     setListening(true)
@@ -208,7 +226,8 @@ export default function App() {
   const newVisit = () => {
     recRef.current?.abort()
     speaker.cancel()
-    const r = start(engineRef.current.lang)
+    const { lang, langAuto } = engineRef.current
+    const r = step(initialState(lang, langAuto), { type: 'NEW_VISIT' }, registerRef.current)
     engineRef.current = r.state
     setEngine(r.state)
     setStamps({})
@@ -218,21 +237,35 @@ export default function App() {
     setTab('chat')
   }
 
-  const changeLang = (lang: Lang) => {
-    if (lang === engineRef.current.lang) return
+  const changeLang = (lang: Lang, auto: boolean) => {
     recRef.current?.abort()
     speaker.cancel()
-    commit(step(engineRef.current, { type: 'SET_LANG', lang }))
+    commit(step(engineRef.current, { type: 'SET_LANG', lang, auto }, registerRef.current))
     setNotice(null)
   }
 
   const changeWoman = () => {
     recRef.current?.abort()
     speaker.cancel()
-    const r = step(engineRef.current, { type: 'CHANGE_WOMAN' })
+    const r = step(engineRef.current, { type: 'CHANGE_WOMAN' }, registerRef.current)
     commit(r)
     reply(r.say, r.state.lang)
     setTab('chat')
+  }
+
+  /** The Save button: same rules as saying yes at the read-back. */
+  const saveNow = () => {
+    recRef.current?.abort()
+    speaker.cancel()
+    const r = step(engineRef.current, { type: 'SAVE' }, registerRef.current)
+    commit(r)
+    reply(r.say, r.state.lang)
+    keepSaved(r)
+  }
+
+  const submitToAnm = (ids: string[]) => {
+    submitVisits(ids)
+    setSaved(listVisits())
   }
 
   const toggleSound = () => {
@@ -242,25 +275,31 @@ export default function App() {
 
   const { lang } = engine
   const status: Status = listening ? 'listening' : speaking ? 'speaking' : processing ? 'thinking' : 'ready'
+  const understandsLang = lang === 'hi' || lang === 'en' || health.llm
   const notices = [
     ...(micSupported ? [] : [t(lang, 'ui.unsupportedNote')]),
     ...(notice ? [notice] : []),
+    ...(understandsLang ? [] : [t(lang, 'ui.needsAi')]),
     ...(soundOn && voiceNotice ? [voiceNotice] : []),
   ]
   const quick = engine.phase === 'SAVED' ? [] : quickReplies(engine)
-  const missing = 6 - [
-    engine.visit.beneficiaryId !== null,
-    engine.visit.gestationMonth != null,
-    engine.visit.bpSystolic != null,
-    engine.visit.hbTested === false || (engine.visit.hbTested === true && engine.visit.hb != null),
-    engine.visit.ttDoses != null,
-    engine.visit.ifaStatus != null,
-  ].filter(Boolean).length
+  const v = engine.visit
+  const missing =
+    6 -
+    [
+      v.beneficiaryId !== null,
+      v.gestationMonth != null,
+      v.bpSystolic != null,
+      v.hbTested === false || (v.hbTested === true && v.hb != null),
+      v.ttDoses != null,
+      v.ifaStatus != null,
+    ].filter(Boolean).length
 
   return (
-    <div className="app" lang={lang === 'hi' ? 'hi' : 'en'}>
+    <div className="app" lang={lang === 'en' ? 'en' : lang}>
       <TopBar
         lang={lang}
+        auto={engine.langAuto}
         onLang={changeLang}
         screen={screen}
         onScreen={setScreen}
@@ -268,54 +307,58 @@ export default function App() {
         savedCount={saved.length}
       />
 
-      {screen === 'saved' ? (
-        <SavedVisits visits={saved} lang={lang} onBack={() => setScreen('visit')} />
-      ) : (
-        <>
-          <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
-              {t(lang, 'ui.tabChat')}
-            </button>
-            <button role="tab" aria-selected={tab === 'record'} className={tab === 'record' ? 'on' : ''} onClick={() => setTab('record')}>
-              {t(lang, 'ui.tabRecord')}
-              {missing > 0 && <span className="count">{missing}</span>}
-            </button>
-            <button role="tab" aria-selected={false} onClick={() => setScreen('saved')}>
-              {t(lang, 'ui.navSaved')}
-              <span className="count">{saved.length}</span>
-            </button>
-          </div>
-          <div className="workspace" data-tab={tab}>
-            <ChatPanel
-              lang={lang}
-              messages={messages}
-              quick={quick}
-              status={status}
-              interim={interim}
-              notices={notices}
-              micSupported={micSupported}
-              listening={listening}
-              blocked={speaking || processing}
-              soundOn={soundOn}
-              busy={processing}
-              onSound={toggleSound}
-              onSend={(text) => void submit(text)}
-              onStart={startListening}
-              onStop={stopListening}
-              onTapMode={tapMode}
-            />
-            <RecordPanel
-              visit={engine.visit}
-              lang={lang}
-              phase={engine.phase}
-              asking={engine.asking}
-              recheck={engine.recheck}
-              stamps={stamps}
-              onChangeWoman={changeWoman}
-              onNewVisit={newVisit}
-            />
-          </div>
-        </>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={screen === 'visit' && tab === 'chat'} className={screen === 'visit' && tab === 'chat' ? 'on' : ''} onClick={() => (setScreen('visit'), setTab('chat'))}>
+          {t(lang, 'ui.tabChat')}
+        </button>
+        <button role="tab" aria-selected={screen === 'visit' && tab === 'record'} className={screen === 'visit' && tab === 'record' ? 'on' : ''} onClick={() => (setScreen('visit'), setTab('record'))}>
+          {t(lang, 'ui.tabRecord')}
+          {missing > 0 && <span className="count">{missing}</span>}
+        </button>
+        <button role="tab" aria-selected={screen === 'saved'} className={screen === 'saved' ? 'on' : ''} onClick={() => setScreen('saved')}>
+          {t(lang, 'ui.navSaved')}
+          <span className="count">{saved.length}</span>
+        </button>
+        <button role="tab" aria-selected={screen === 'dashboard'} className={screen === 'dashboard' ? 'on' : ''} onClick={() => setScreen('dashboard')}>
+          {t(lang, 'ui.navDashboard')}
+        </button>
+      </div>
+
+      {screen === 'saved' && <SavedVisits visits={saved} lang={lang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} />}
+      {screen === 'dashboard' && <Dashboard stats={stats} lang={lang} onOpenSaved={() => setScreen('saved')} />}
+      {screen === 'visit' && (
+        <div className="workspace" data-tab={tab}>
+          <ChatPanel
+            lang={lang}
+            messages={messages}
+            quick={quick}
+            status={status}
+            interim={interim}
+            notices={notices}
+            micSupported={micSupported}
+            listening={listening}
+            blocked={speaking || processing}
+            soundOn={soundOn}
+            busy={processing}
+            onSound={toggleSound}
+            onSend={(text) => void submit(text)}
+            onStart={startListening}
+            onStop={stopListening}
+            onTapMode={tapMode}
+          />
+          <RecordPanel
+            visit={engine.visit}
+            lang={lang}
+            phase={engine.phase}
+            asking={engine.asking}
+            recheck={engine.recheck}
+            stamps={stamps}
+            onChangeWoman={changeWoman}
+            onNewVisit={newVisit}
+            onSave={saveNow}
+            onViewSaved={() => setScreen('saved')}
+          />
+        </div>
       )}
     </div>
   )

@@ -1,0 +1,136 @@
+import { reasonText, riskText, t } from '../data/prompts'
+import type { Stats } from '../domain/stats'
+import type { Lang } from '../domain/types'
+import { fmtDay } from './visitRows'
+
+interface Props {
+  stats: Stats
+  lang: Lang
+  onOpenSaved: () => void
+}
+
+function Tile({ label, value, sub, tone }: { label: string; value: string | number; sub?: string; tone?: 'danger' | 'warn' }) {
+  return (
+    <div className={`tile${tone ? ` ${tone}` : ''}`}>
+      <p className="tile-label">{label}</p>
+      <p className="tile-value">{value}</p>
+      {sub && <p className="tile-sub">{sub}</p>}
+    </div>
+  )
+}
+
+const reasonOrRisk = (lang: Lang, code: string) =>
+  [
+    'bp_high', 'bp_very_high', 'preeclampsia', 'hb_severe', 'bleeding', 'convulsions', 'severe_headache', 'blurred_vision',
+    'reduced_fetal_movement', 'abdominal_pain', 'leaking_fluid', 'breathlessness',
+  ].includes(code)
+    ? reasonText(lang, code)
+    : riskText(lang, code)
+
+export function Dashboard({ stats, lang, onOpenSaved }: Props) {
+  const { thisMonth: m } = stats
+  const pct = stats.submissionRate == null ? 0 : Math.round(stats.submissionRate * 100)
+  const maxDay = Math.max(1, ...stats.last7.map((d) => d.count))
+  const dayLabel = (iso: string) => new Intl.DateTimeFormat(`${lang}-IN`, { weekday: 'short' }).format(new Date(`${iso}T00:00:00`))
+
+  if (stats.total === 0) {
+    return (
+      <section className="dashboard" aria-label={t(lang, 'ui.dash.title')}>
+        <h1 className="saved-title">{t(lang, 'ui.dash.title')}</h1>
+        <p className="saved-empty">{t(lang, 'ui.dash.empty')}</p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="dashboard" aria-label={t(lang, 'ui.dash.title')}>
+      <header className="saved-head">
+        <h1 className="saved-title">{t(lang, 'ui.dash.title')}</h1>
+        <button className="btn" onClick={onOpenSaved}>
+          {t(lang, 'ui.navSaved')}
+        </button>
+      </header>
+
+      <h2 className="section-title">{t(lang, 'ui.dash.month')}</h2>
+      <div className="tiles">
+        <Tile label={t(lang, 'ui.dash.recorded')} value={m.recorded} />
+        <Tile label={t(lang, 'ui.dash.submitted')} value={m.submitted} sub={t(lang, 'ui.dash.of', { n: m.submitted, m: m.recorded })} />
+        <Tile label={t(lang, 'ui.dash.pending')} value={m.pending} tone={m.pending > 0 ? 'warn' : undefined} />
+        <Tile label={t(lang, 'ui.dash.referrals')} value={m.referrals} tone={m.referrals > 0 ? 'danger' : undefined} />
+      </div>
+
+      <div className="rate">
+        <div className="rate-head">
+          <span>{t(lang, 'ui.dash.submissionRate')}</span>
+          <b className="mono">{stats.submissionRate == null ? '—' : `${pct}%`}</b>
+        </div>
+        <div className="rate-bar" role="img" aria-label={`${pct}%`}>
+          <i style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+
+      <h2 className="section-title">{t(lang, 'ui.dash.women')}</h2>
+      <div className="tiles">
+        <Tile label={t(lang, 'ui.dash.women')} value={stats.women} />
+        <Tile label={t(lang, 'ui.dash.highRisk')} value={stats.highRiskWomen} tone={stats.highRiskWomen > 0 ? 'danger' : undefined} />
+        <Tile label={t(lang, 'ui.dash.fullAnc')} value={stats.fullAnc} sub={t(lang, 'ui.dash.of', { n: stats.fullAnc, m: stats.women })} />
+        <Tile label={t(lang, 'ui.dash.firstTrimester')} value={stats.firstTrimester} sub={t(lang, 'ui.dash.of', { n: stats.firstTrimester, m: stats.women })} />
+      </div>
+
+      <div className="dash-cols">
+        <div className="dash-col">
+          <h2 className="section-title">{t(lang, 'ui.dash.last7')}</h2>
+          <div className="week" role="img" aria-label={t(lang, 'ui.dash.last7')}>
+            {stats.last7.map((d) => (
+              <div key={d.date} className="week-day">
+                <span className="week-count mono">{d.count || ''}</span>
+                <i style={{ height: `${(d.count / maxDay) * 100}%` }} className={d.count ? 'on' : ''} />
+                <span className="week-label">{dayLabel(d.date)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="dash-col">
+          <h2 className="section-title">{t(lang, 'ui.dash.attention')}</h2>
+          {stats.attention.length === 0 ? (
+            <p className="muted">{t(lang, 'ui.dash.nothing')}</p>
+          ) : (
+            <ul className="list">
+              {stats.attention.map((a) => (
+                <li key={a.womanId}>
+                  <div className="list-main">
+                    <b>{a.name}</b>
+                    {a.ward != null && <span className="muted"> · {t(lang, 'ui.ward')} {a.ward}</span>}
+                    {a.referral && <span className="flagpill danger">{t(lang, 'ui.referral')}</span>}
+                  </div>
+                  <p className="muted small">{a.reasons.map((r) => reasonOrRisk(lang, r)).join(' · ')}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="dash-col">
+          <h2 className="section-title">{t(lang, 'ui.dash.followups')}</h2>
+          {stats.followUps.length === 0 ? (
+            <p className="muted">{t(lang, 'ui.dash.nothing')}</p>
+          ) : (
+            <ul className="list">
+              {stats.followUps.map((f) => (
+                <li key={f.womanId}>
+                  <div className="list-main">
+                    <b>{f.name}</b>
+                    {f.ward != null && <span className="muted"> · {t(lang, 'ui.ward')} {f.ward}</span>}
+                    {f.daysFromToday < 0 && <span className="flagpill warn">{t(lang, 'ui.dash.overdue')}</span>}
+                  </div>
+                  <p className="muted small">{fmtDay(f.date, lang)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}

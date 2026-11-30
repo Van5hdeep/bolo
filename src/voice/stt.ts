@@ -15,6 +15,8 @@ export interface SpeechResult {
   text: string
   confidence: number
   alternatives: Alternative[]
+  /** the language the speech service heard, when it reports one */
+  language?: Lang | null
 }
 
 export type SpeechErrorKind = 'permission' | 'no-mic' | 'network' | 'other'
@@ -82,7 +84,10 @@ function getCtor(): SRConstructor | null {
 
 export const sttSupported = (): boolean => getCtor() !== null
 
-export const recognitionLang = (lang: Lang): string => (lang === 'hi' ? 'hi-IN' : 'en-IN')
+const WEB_SPEECH: Record<Lang, string> = {
+  hi: 'hi-IN', en: 'en-IN', mr: 'mr-IN', bn: 'bn-IN', gu: 'gu-IN', ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN', pa: 'pa-Guru-IN', as: 'as-IN', or: 'or-IN',
+}
+export const recognitionLang = (lang: Lang): string => WEB_SPEECH[lang]
 
 function alternativesOf(r: SRResult): Alternative[] {
   const out: Alternative[] = []

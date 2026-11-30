@@ -4,7 +4,7 @@ import type { SpeechResult } from '../src/voice/stt'
 import { pickVoice } from '../src/voice/tts'
 
 describe('pickBestAlternative', () => {
-  const ctx = { expected: 'bp' as const, allowName: false, lang: 'hi' as const }
+  const ctx = { expected: 'bp' as const, allowName: false, lang: 'hi' as const, langAuto: false }
 
   it('prefers the reading the parser can use', () => {
     const best = pickBestAlternative(

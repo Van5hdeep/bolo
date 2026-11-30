@@ -1,26 +1,30 @@
 /**
  * The conversation engine: a pure state machine, no React, no browser APIs.
  *
- *   step(state, event) -> { state, say, ui }
+ *   step(state, event, register) -> { state, say, ui }
  *
  * Typed and spoken input go through the same path. The caller extracts fields from the
  * utterance (see extractor.ts, using extractContext(state)) and passes them in the event;
  * if it does not, the rule-based parser is used.
+ *
+ * `register` is the worker's own list of women, built from her saved visits. It starts empty:
+ * a woman not in it is simply recorded as new, with only the details the worker gives.
  */
 import {
   CANCEL_WORDS,
-  NEW_WOMAN_WORDS,
   NO_WORDS,
+  NOTHING_MORE_WORDS,
   REPEAT_WORDS,
   SKIP_WORDS,
   YES_WORDS,
 } from '../data/glossary'
 import { ifaText, reasonText, symptomText, t, ttText } from '../data/prompts'
 import { evaluateDanger } from '../domain/dangerRules'
-import { BENEFICIARIES, matchBeneficiary } from '../domain/matchBeneficiary'
+import { matchWomen } from '../domain/matchBeneficiary'
+import { carryOver, womanIdFor } from '../domain/register'
 import { emptyVisit, mergeExtracted, missingRequired } from '../domain/schema'
 import type {
-  Beneficiary,
+  Asking,
   EngineEvent,
   EngineState,
   ExtractContext,
@@ -29,24 +33,27 @@ import type {
   StepResult,
   UiPatch,
   Visit,
+  Woman,
 } from '../domain/types'
+import { replyLanguage } from './language'
 import { hasVisitFields, parse } from './parser'
 import { hasAny, noCommas, normalizeText } from './text'
 
 // ---------------------------------------------------------------- state helpers
 
-export function initialState(lang: Lang = 'hi'): EngineState {
+export function initialState(lang: Lang = 'hi', langAuto = true): EngineState {
   return {
     phase: 'IDLE',
     lang,
+    langAuto,
     visit: emptyVisit(),
     asking: null,
     resumeAsking: null,
     candidates: [],
-    nameTries: 0,
     warned: [],
     lastSay: '',
     recheck: [],
+    extraAsked: false,
   }
 }
 
@@ -57,30 +64,32 @@ export function extractContext(s: EngineState): ExtractContext {
     expected: idle ? 'name' : s.asking,
     allowName: idle || s.visit.beneficiaryId === null,
     lang: s.lang,
+    langAuto: s.langAuto,
   }
 }
 
-export function beneficiaryOf(v: Visit, list: Beneficiary[] = BENEFICIARIES): Beneficiary | null {
-  return v.beneficiaryId ? (list.find((b) => b.id === v.beneficiaryId) ?? null) : null
-}
-
-export function womanName(v: Visit, lang: Lang, list: Beneficiary[] = BENEFICIARIES): string {
-  const b = beneficiaryOf(v, list)
-  if (b) return lang === 'hi' ? b.nameHi : b.name
-  return v.spokenName ?? ''
-}
+/** The name to show for the woman on this visit: exactly as the worker said it. */
+export const womanName = (v: Visit): string => v.spokenName ?? ''
 
 // ---------------------------------------------------------------- text helpers
 
 const flatten = (text: string) => noCommas(normalizeText(text))
 const wordCount = (flat: string) => (flat ? flat.split(' ').length : 0)
-const isYes = (flat: string) => hasAny(flat, YES_WORDS)
-const isNo = (flat: string) => hasAny(flat, NO_WORDS)
+
+/** Yes, no, or neither: from what the extractor understood, or the plain word lists. */
+function yesNo(ex: Extracted, flat: string): 'yes' | 'no' | null {
+  if (ex.answer === 'yes' || ex.answer === 'no') return ex.answer
+  const no = hasAny(flat, NO_WORDS)
+  const yes = hasAny(flat, YES_WORDS)
+  if (no) return 'no'
+  return yes ? 'yes' : null
+}
 
 const ORDINALS: string[][] = [
-  ['1', 'pehla', 'pehli', 'pahla', 'pahli', 'first', '1st', 'पहला', 'पहली'],
-  ['2', 'doosra', 'doosri', 'dusra', 'dusri', 'second', '2nd', 'दूसरा', 'दूसरी'],
-  ['3', 'teesra', 'teesri', 'tisra', 'third', '3rd', 'तीसरा', 'तीसरी'],
+  ['1', 'pehla', 'pehli', 'pahla', 'pahli', 'first', '1st', 'पहला', 'पहली', 'पहिला', 'पहिली'],
+  ['2', 'doosra', 'doosri', 'dusra', 'dusri', 'second', '2nd', 'दूसरा', 'दूसरी', 'दुसरा', 'दुसरी'],
+  ['3', 'teesra', 'teesri', 'tisra', 'third', '3rd', 'तीसरा', 'तीसरी', 'तिसरा', 'तिसरी'],
+  ['4', 'chautha', 'chauthi', 'fourth', '4th', 'चौथा', 'चौथी'],
 ].map((row) => row.map(normalizeText))
 
 // ---------------------------------------------------------------- output helpers
@@ -91,53 +100,52 @@ function respond(s: EngineState, parts: string[], opts: { remember?: boolean; ui
   return { state: s, say, ui: opts.ui ?? {} }
 }
 
-function summarize(s: EngineState, list: Beneficiary[]): string {
+function summarize(s: EngineState): string {
   const { visit: v, lang } = s
-  const b = beneficiaryOf(v, list)
-  const ward = b?.ward ?? v.spokenWard
   const parts: string[] = []
-  const name = womanName(v, lang, list)
-  parts.push(ward != null ? t(lang, 'sumWoman', { name, ward }) : name)
+  const name = womanName(v)
+  parts.push(v.spokenWard != null ? t(lang, 'sumWoman', { name, ward: v.spokenWard }) : name)
   if (v.gestationMonth != null) parts.push(t(lang, 'sumMonth', { n: v.gestationMonth }))
-  if (v.bpSystolic != null && v.bpDiastolic != null) {
-    parts.push(t(lang, 'sumBp', { s: v.bpSystolic, d: v.bpDiastolic }))
-  }
+  if (v.bpSystolic != null && v.bpDiastolic != null) parts.push(t(lang, 'sumBp', { s: v.bpSystolic, d: v.bpDiastolic }))
   if (v.hbTested === false) parts.push(t(lang, 'sumHbNo'))
   else if (v.hbTested && v.hb != null) parts.push(t(lang, 'sumHbDone', { n: v.hb }))
   if (v.ttDoses) parts.push(t(lang, 'sumTt', { v: ttText(lang, v.ttDoses) }))
   if (v.ifaStatus) parts.push(t(lang, 'sumIfa', { v: ifaText(lang, v.ifaStatus) }))
   if (v.weightKg != null) parts.push(t(lang, 'sumWeight', { n: v.weightKg }))
   const symptoms = v.symptoms.filter((x) => x !== 'none')
-  if (symptoms.length) {
-    parts.push(t(lang, 'sumSymptoms', { list: symptoms.map((x) => symptomText(lang, x)).join(', ') }))
-  }
-  if (v.referral.needed) {
-    parts.push(t(lang, 'sumReferral', { list: v.referral.reasons.map((r) => reasonText(lang, r)).join(', ') }))
-  }
+  if (symptoms.length) parts.push(t(lang, 'sumSymptoms', { list: symptoms.map((x) => symptomText(lang, x)).join(', ') }))
+  if (v.referral.needed) parts.push(t(lang, 'sumReferral', { list: v.referral.reasons.map((r) => reasonText(lang, r)).join(', ') }))
   return parts.join('. ')
 }
 
-const slug = (name: string) =>
-  normalizeText(name).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'unknown'
+// ---------------------------------------------------------------- the woman
 
-function setBeneficiary(s: EngineState, b: Beneficiary) {
-  s.visit.beneficiaryId = b.id
-  s.visit.spokenName = b.name
-  s.visit.spokenWard = b.ward
-  s.visit.source.beneficiaryId = { source: 'parser', confidence: 1 }
+function setWoman(s: EngineState, w: Woman) {
+  s.visit = carryOver(s.visit, w)
+  s.visit.beneficiaryId = w.id
+  s.visit.spokenName = w.name
+  s.visit.spokenWard = w.ward ?? s.visit.spokenWard
+  s.visit.ancVisitNo = w.visitCount + 1
+  s.visit.source.beneficiaryId = { source: 'record', confidence: 1 }
   s.candidates = []
-  s.nameTries = 0
 }
 
-// ---------------------------------------------------------------- merging and matching
+/** A name nobody in her register matches: a new woman, with only what the worker has said. */
+function startNewWoman(s: EngineState, channel: 'typed' | 'speech') {
+  const name = s.visit.spokenName ?? ''
+  s.visit.beneficiaryId = womanIdFor(name, s.visit.spokenWard)
+  s.visit.ancVisitNo = 1
+  s.visit.source.beneficiaryId = { source: channel, confidence: 0.8 }
+  s.candidates = []
+}
 
-function pickFromCandidates(s: EngineState, ex: Extracted, flat: string, list: Beneficiary[]): Beneficiary | null {
+function pickFromCandidates(s: EngineState, ex: Extracted, flat: string): Woman | null {
   if (ex.ward != null) {
     const byWard = s.candidates.filter((c) => c.ward === ex.ward)
     if (byWard.length === 1) return byWard[0]
   }
   if (ex.name) {
-    const r = matchBeneficiary(ex.name, ex.ward, s.candidates.length ? s.candidates : list)
+    const r = matchWomen(ex.name, ex.ward, s.candidates)
     if (r.status === 'one') return r.candidates[0]
   }
   for (let i = 0; i < ORDINALS.length && i < s.candidates.length; i++) {
@@ -146,8 +154,10 @@ function pickFromCandidates(s: EngineState, ex: Extracted, flat: string, list: B
   return null
 }
 
+// ---------------------------------------------------------------- merging and matching
+
 /** Merge extracted fields into the visit and run name matching. Returns whether anything was understood. */
-function absorb(s: EngineState, ex: Extracted, ev: Extract<EngineEvent, { type: 'UTTERANCE' }>, list: Beneficiary[]): boolean {
+function absorb(s: EngineState, ex: Extracted, ev: Extract<EngineEvent, { type: 'UTTERANCE' }>, register: Woman[]): boolean {
   const flat = flatten(ev.text)
   const merged = mergeExtracted(s.visit, ex, { channel: ev.channel, speechConfidence: ev.speechConfidence })
   s.visit = merged.visit
@@ -160,14 +170,17 @@ function absorb(s: EngineState, ex: Extracted, ev: Extract<EngineEvent, { type: 
     if (ex.ward != null) s.visit.spokenWard = ex.ward
 
     if (s.candidates.length) {
-      const pick = pickFromCandidates(s, ex, flat, list)
-      if (pick) setBeneficiary(s, pick)
+      const pick = pickFromCandidates(s, ex, flat)
+      if (pick) setWoman(s, pick)
     } else if (s.visit.spokenName && (ex.name || ex.ward != null)) {
-      const r = matchBeneficiary(s.visit.spokenName, s.visit.spokenWard, list)
-      if (r.status === 'one') setBeneficiary(s, r.candidates[0])
+      const r = matchWomen(s.visit.spokenName, s.visit.spokenWard, register)
+      if (r.status === 'one') setWoman(s, r.candidates[0])
       else if (r.status === 'many') s.candidates = r.candidates
-      else if (ex.name) s.nameTries += 1
+      else startNewWoman(s, ev.channel)
     }
+  } else if (ex.ward != null && s.visit.spokenWard == null) {
+    s.visit.spokenWard = ex.ward
+    if (s.visit.beneficiaryId.endsWith(':')) s.visit.beneficiaryId = womanIdFor(s.visit.spokenName ?? '', ex.ward)
   }
   return hasVisitFields(ex) || !!ex.name || ex.ward != null
 }
@@ -189,24 +202,25 @@ function askText(s: EngineState, field: 'gestationMonth' | 'bp' | 'hb' | 'hbValu
 function whichText(s: EngineState): string {
   const list = s.candidates
     .map((c) => {
-      const nm = s.lang === 'hi' ? c.nameHi : c.name
-      const husband = s.lang === 'hi' ? c.husbandHi : c.husband
-      return s.lang === 'hi' ? `${nm} (वार्ड ${c.ward}, पति ${husband})` : `${nm} (ward ${c.ward}, husband ${husband})`
+      const extra = [c.ward != null ? `${t(s.lang, 'ui.ward')} ${c.ward}` : '', c.husbandName ? `${t(s.lang, 'ui.husband')} ${c.husbandName}` : '']
+        .filter(Boolean)
+        .join(', ')
+      return extra ? `${c.name} (${extra})` : c.name
     })
     .join(` ${t(s.lang, 'or')} `)
   return t(s.lang, 'ask.whichWoman', { list })
 }
 
 /** After any change: warn about danger signs once, then decide what to say or ask next. */
-function advance(s: EngineState, say: string[], list: Beneficiary[]): StepResult {
+function advance(s: EngineState, say: string[]): StepResult {
   const { lang } = s
   const danger = evaluateDanger(s.visit)
   s.visit.referral = danger.referral
+  s.visit.riskFactors = danger.riskFactors
+  s.visit.highRisk = danger.highRisk
   const stillActive = s.warned.filter((c) => danger.referral.reasons.includes(c))
   const fresh = danger.referral.reasons.filter((c) => !stillActive.includes(c))
-  if (fresh.length) {
-    say.push(t(lang, 'danger', { reason: fresh.map((c) => reasonText(lang, c)).join(', ') }))
-  }
+  if (fresh.length) say.push(t(lang, 'danger', { reason: fresh.map((c) => reasonText(lang, c)).join(', ') }))
   s.warned = [...stillActive, ...fresh]
 
   s.phase = 'ASKING'
@@ -214,46 +228,53 @@ function advance(s: EngineState, say: string[], list: Beneficiary[]): StepResult
     s.asking = 'which'
     say.push(whichText(s))
   } else if (!s.visit.beneficiaryId) {
-    if (s.nameTries >= 2 && s.visit.spokenName) {
-      s.asking = 'newWoman'
-      say.push(t(lang, 'ask.newWoman', { name: s.visit.spokenName }))
-    } else {
-      s.asking = 'name'
-      say.push(t(lang, s.nameTries > 0 ? 'nameRetry' : 'ask.name'))
-    }
+    s.asking = 'name'
+    say.push(t(lang, 'ask.name'))
   } else if (s.recheck.length) {
     const f = s.recheck[0]
     s.asking = 'recheck'
-    const value = f === 'bp' ? `${s.visit.bpSystolic} ${lang === 'hi' ? 'बटा' : 'over'} ${s.visit.bpDiastolic}` : String(s.visit.hb)
+    const value = f === 'bp' ? `${s.visit.bpSystolic} ${t(lang, 'over')} ${s.visit.bpDiastolic}` : String(s.visit.hb)
     say.push(t(lang, 'recheckNumber', { field: f === 'bp' ? 'BP' : 'Hb', value }))
   } else {
     const missing = missingRequired(s.visit)
     if (missing.length) {
       s.asking = missing[0]
       say.push(askText(s, missing[0]))
+    } else if (!s.extraAsked) {
+      s.asking = 'extra'
+      say.push(t(lang, 'ask.extra'))
     } else {
       s.phase = 'CONFIRMING'
       s.asking = 'confirm'
-      say.push(t(lang, 'readback', { summary: summarize(s, list) }))
+      say.push(t(lang, 'readback', { summary: summarize(s) }))
     }
   }
   return respond(s, say)
 }
 
+function saveVisit(s: EngineState): StepResult {
+  const danger = evaluateDanger(s.visit)
+  const visit: Visit = { ...s.visit, referral: danger.referral, riskFactors: danger.riskFactors, highRisk: danger.highRisk }
+  s.visit = visit
+  s.phase = 'SAVED'
+  s.asking = null
+  return respond(s, [t(s.lang, 'saved')], { ui: { savedVisit: structuredClone(visit) } })
+}
+
 // ---------------------------------------------------------------- the machine
 
-export function step(prev: EngineState, event: EngineEvent, list: Beneficiary[] = BENEFICIARIES): StepResult {
+export function step(prev: EngineState, event: EngineEvent, register: Woman[] = []): StepResult {
   const s: EngineState = structuredClone(prev)
-  const lang = () => s.lang
 
   switch (event.type) {
     case 'SET_LANG': {
       s.lang = event.lang
+      if (event.auto !== undefined) s.langAuto = event.auto
       return { state: s, say: '', ui: {} }
     }
 
     case 'NEW_VISIT': {
-      const fresh = initialState(s.lang)
+      const fresh = initialState(s.lang, s.langAuto)
       fresh.phase = 'ASKING'
       fresh.asking = 'name'
       return respond(fresh, [t(fresh.lang, 'greet')])
@@ -263,12 +284,21 @@ export function step(prev: EngineState, event: EngineEvent, list: Beneficiary[] 
       s.visit.beneficiaryId = null
       s.visit.spokenName = null
       s.visit.spokenWard = null
+      s.visit.ancVisitNo = null
       delete s.visit.source.beneficiaryId
       s.candidates = []
-      s.nameTries = 0
       s.phase = 'ASKING'
       s.asking = 'name'
-      return respond(s, [t(lang(), 'ask.name')])
+      return respond(s, [t(s.lang, 'ask.name')])
+    }
+
+    case 'SAVE': {
+      // the Save button: allowed once the woman and every required field are in
+      if (s.phase === 'SAVED') return { state: s, say: '', ui: {} }
+      if (!s.visit.beneficiaryId || missingRequired(s.visit).length > 0 || s.candidates.length > 0 || s.recheck.length > 0) {
+        return advance(s, [])
+      }
+      return saveVisit(s)
     }
 
     case 'UTTERANCE':
@@ -285,89 +315,98 @@ export function step(prev: EngineState, event: EngineEvent, list: Beneficiary[] 
   // (combining marks count: "हां" is a consonant plus marks; a lone digit is a valid answer)
   const chars = flat.replace(/[^\p{L}\p{M}\p{N}]/gu, '')
   if (chars.length < 2 && !/\d/.test(chars)) {
-    return respond(s, [t(lang(), 'notHeard')], { remember: false })
+    return respond(s, [t(s.lang, 'notHeard')], { remember: false })
   }
 
+  const ex: Extracted = ev.extracted ?? parse(ev.text, { expected: ctx.expected, allowName: ctx.allowName })
+
+  // Answer in the language she speaks (unless she has chosen one by hand).
+  if (s.langAuto) {
+    s.lang = replyLanguage(s.lang, ev.text, { detected: ev.detectedLang, llm: ex.language })
+  }
+  const lang = s.lang
+
   // Global commands (short utterances only, so a long sentence is never mistaken for one)
-  if (wordCount(flat) <= 5) {
-    if (hasAny(flat, REPEAT_WORDS) && s.asking !== 'discard') {
-      return respond(s, [s.lastSay || t(lang(), 'nothingToRepeat')], { remember: false })
+  if (wordCount(flat) <= 5 && !hasVisitFields(ex)) {
+    if ((ex.intent === 'repeat' || hasAny(flat, REPEAT_WORDS)) && s.asking !== 'discard') {
+      return respond(s, [s.lastSay || t(lang, 'nothingToRepeat')], { remember: false })
     }
-    if (hasAny(flat, CANCEL_WORDS) && !idle && s.asking !== 'discard') {
+    if ((ex.intent === 'cancel' || hasAny(flat, CANCEL_WORDS)) && !idle && s.asking !== 'discard') {
       s.resumeAsking = s.asking
       s.asking = 'discard'
-      return respond(s, [t(lang(), 'askDiscard')], { remember: false })
+      return respond(s, [t(lang, 'askDiscard')], { remember: false })
     }
     if (
-      hasAny(flat, SKIP_WORDS) &&
+      (ex.intent === 'skip' || hasAny(flat, SKIP_WORDS)) &&
       !idle &&
       s.asking &&
-      !['confirm', 'change', 'discard', 'recheck', 'which', 'newWoman'].includes(s.asking)
+      !['confirm', 'change', 'discard', 'recheck', 'which', 'extra'].includes(s.asking)
     ) {
-      return respond(s, [t(lang(), 'requiredField'), s.lastSay], { remember: false })
+      return respond(s, [t(lang, 'requiredField'), s.lastSay], { remember: false })
     }
   }
 
   // Discard confirmation
   if (s.asking === 'discard') {
-    if (isYes(flat) && !isNo(flat)) {
-      const fresh = initialState(s.lang)
-      return respond(fresh, [t(s.lang, 'discarded')])
+    const a = yesNo(ex, flat)
+    if (a === 'yes') {
+      const fresh = initialState(s.lang, s.langAuto)
+      return respond(fresh, [t(lang, 'discarded')])
     }
-    if (isNo(flat)) {
+    if (a === 'no') {
       s.asking = s.resumeAsking
       s.resumeAsking = null
       return respond(s, [s.lastSay], { remember: false })
     }
-    return respond(s, [t(lang(), 'askDiscard')], { remember: false })
+    return respond(s, [t(lang, 'askDiscard')], { remember: false })
   }
 
   // A visit starts the moment she speaks after IDLE or SAVED
   if (idle) {
-    const fresh = initialState(s.lang)
+    const fresh = initialState(s.lang, s.langAuto)
     Object.assign(s, fresh)
     s.phase = 'ASKING'
     s.asking = 'name'
   }
 
-  const ex: Extracted =
-    ev.extracted ?? parse(ev.text, { expected: ctx.expected, allowName: ctx.allowName })
+  const answer = yesNo(ex, flat)
 
-  switch (s.asking) {
+  switch (s.asking as Asking) {
     case 'confirm': {
-      const yes = isYes(flat)
-      const no = isNo(flat)
       if (hasVisitFields(ex)) {
-        absorb(s, ex, ev, list)
-        return advance(s, [], list)
+        absorb(s, ex, ev, register)
+        return advance(s, [])
       }
-      if (yes && !no) {
-        const visit: Visit = { ...s.visit, referral: evaluateDanger(s.visit).referral }
-        s.visit = visit
-        s.phase = 'SAVED'
-        s.asking = null
-        return respond(s, [t(lang(), 'saved')], { ui: { savedVisit: structuredClone(visit) } })
-      }
-      if (no) {
+      if (answer === 'yes') return saveVisit(s)
+      if (answer === 'no') {
         s.asking = 'change'
-        return respond(s, [t(lang(), 'askChange')])
+        return respond(s, [t(lang, 'askChange')])
       }
-      return respond(s, [t(lang(), 'confirmAgain')], { remember: false })
+      return respond(s, [t(lang, 'confirmAgain')], { remember: false })
+    }
+
+    case 'extra': {
+      if (hasVisitFields(ex)) absorb(s, ex, ev, register)
+      const nothingMore =
+        !hasVisitFields(ex) && (answer === 'no' || ex.intent === 'skip' || hasAny(flat, NOTHING_MORE_WORDS) || hasAny(flat, SKIP_WORDS))
+      if (hasVisitFields(ex) || nothingMore || answer === 'yes') {
+        s.extraAsked = true
+        return advance(s, [])
+      }
+      return respond(s, [t(lang, 'notUnderstood'), t(lang, 'ask.extra')], { remember: false })
     }
 
     case 'change': {
       if (hasVisitFields(ex)) {
-        absorb(s, ex, ev, list)
-        return advance(s, [], list)
+        absorb(s, ex, ev, register)
+        return advance(s, [])
       }
-      if (isYes(flat) && !isNo(flat)) return advance(s, [], list)
-      return respond(s, [t(lang(), 'askChange')])
+      if (answer === 'yes') return advance(s, [])
+      return respond(s, [t(lang, 'askChange')])
     }
 
     case 'recheck': {
-      const yes = isYes(flat)
-      const no = isNo(flat)
-      if (no && !yes) {
+      if (answer === 'no') {
         const f = s.recheck.shift()
         if (f === 'bp') {
           s.visit.bpSystolic = null
@@ -378,39 +417,11 @@ export function step(prev: EngineState, event: EngineEvent, list: Beneficiary[] 
           s.visit.hbTested = null
           delete s.visit.source.hb
         }
-      } else if (yes && !hasVisitFields(ex)) {
+      } else if (answer === 'yes' && !hasVisitFields(ex)) {
         s.recheck.shift()
       }
-      absorb(s, ex, ev, list)
-      return advance(s, [], list)
-    }
-
-    case 'newWoman': {
-      const wantsNew = (isYes(flat) && !isNo(flat)) || hasAny(flat, NEW_WOMAN_WORDS)
-      if (wantsNew && s.visit.spokenName) {
-        s.visit.beneficiaryId = `new:${slug(s.visit.spokenName)}`
-        s.visit.source.beneficiaryId = { source: ev.channel, confidence: 0.8 }
-        s.nameTries = 0
-        absorb(s, ex, ev, list)
-        return advance(s, [], list)
-      }
-      if (isNo(flat) && !ex.name) {
-        s.nameTries = 0
-        s.visit.spokenName = null
-        s.visit.spokenWard = null
-        return advance(s, [], list)
-      }
-      break
-    }
-
-    case 'name': {
-      if (hasAny(flat, NEW_WOMAN_WORDS) && s.visit.spokenName && !ex.name) {
-        s.visit.beneficiaryId = `new:${slug(s.visit.spokenName)}`
-        s.visit.source.beneficiaryId = { source: ev.channel, confidence: 0.8 }
-        s.nameTries = 0
-        return advance(s, [], list)
-      }
-      break
+      absorb(s, ex, ev, register)
+      return advance(s, [])
     }
 
     default:
@@ -418,8 +429,8 @@ export function step(prev: EngineState, event: EngineEvent, list: Beneficiary[] 
   }
 
   // Default path: merge whatever she said, then decide what to ask next.
-  const understood = absorb(s, ex, ev, list)
+  const understood = absorb(s, ex, ev, register)
   const say: string[] = []
-  if (!understood) say.push(t(lang(), 'notUnderstood'))
-  return advance(s, say, list)
+  if (!understood) say.push(t(lang, 'notUnderstood'))
+  return advance(s, say)
 }

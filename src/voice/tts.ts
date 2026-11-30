@@ -5,6 +5,7 @@
  * shown as text too.
  */
 import type { Lang } from '../domain/types'
+import { hasServerVoice } from '../engine/language'
 import { serverTts } from './api'
 
 export const ttsSupported = (): boolean =>
@@ -20,8 +21,11 @@ export function forSpeech(text: string, lang: Lang): string {
   const say =
     lang === 'hi'
       ? { BP: 'बी पी', Hb: 'एच बी', TT: 'टी टी', PHC: 'पी एच सी', IFA: 'आई एफ ए', ANC: 'ए एन सी' }
-      : { BP: 'B P', Hb: 'H B', TT: 'T T', PHC: 'P H C', IFA: 'I F A', ANC: 'A N C' }
-  return text.replace(/\b(BP|Hb|TT|PHC|IFA|ANC)\b/g, (m) => say[m as keyof typeof say]).replace(/\s+/g, ' ').trim()
+      : lang === 'en'
+        ? { BP: 'B P', Hb: 'H B', TT: 'T T', PHC: 'P H C', IFA: 'I F A', ANC: 'A N C' }
+        : null
+  const spelled = say ? text.replace(/\b(BP|Hb|TT|PHC|IFA|ANC)\b/g, (m) => say[m as keyof typeof say]) : text
+  return spelled.replace(/\s+/g, ' ').trim()
 }
 
 const norm = (l: string) => l.replace('_', '-').toLowerCase()
@@ -56,8 +60,8 @@ export interface Speaker {
 }
 
 export interface ServerVoice {
-  /** true while the server voice should be tried first */
-  enabled(): boolean
+  /** true while the server voice should be tried first for this language */
+  enabled(lang: Lang): boolean
   /** called when the server voice failed in a way that will keep failing (no access, not configured) */
   disable(reason: string): void
 }
@@ -116,7 +120,7 @@ export function createSpeaker(onBusy: (busy: boolean) => void, server?: ServerVo
   const playOne = async (text: string, lang: Lang, gen: number) => {
     if (gen !== generation) return
     const spoken = forSpeech(text, lang)
-    if (server?.enabled()) {
+    if (server?.enabled(lang) && hasServerVoice(lang)) {
       try {
         abort = new AbortController()
         const url = await audioUrl(spoken, lang, abort.signal)
@@ -136,7 +140,7 @@ export function createSpeaker(onBusy: (busy: boolean) => void, server?: ServerVo
   return {
     speak(text, lang) {
       if (!text.trim()) return false
-      const canServer = !!server?.enabled()
+      const canServer = !!server?.enabled(lang) && hasServerVoice(lang)
       if (!canServer && !pickVoice(lang)) return false
       const gen = generation
       pending += 1
@@ -165,7 +169,7 @@ export function createSpeaker(onBusy: (busy: boolean) => void, server?: ServerVo
       onBusy(false)
     },
     hasVoice(lang) {
-      return !!server?.enabled() || pickVoice(lang) !== null
+      return (!!server?.enabled(lang) && hasServerVoice(lang)) || pickVoice(lang) !== null
     },
   }
 }

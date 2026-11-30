@@ -24,7 +24,7 @@ export const canRecord = (): boolean =>
   typeof MediaRecorder !== 'undefined' &&
   typeof AudioContext !== 'undefined'
 
-export function createServerRecognizer(lang: Lang, h: RecognizerHandlers): Recognizer | null {
+export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: RecognizerHandlers): Recognizer | null {
   if (!canRecord()) return null
 
   let stream: MediaStream | null = null
@@ -61,8 +61,8 @@ export function createServerRecognizer(lang: Lang, h: RecognizerHandlers): Recog
   const transcribe = async (clip: Blob) => {
     try {
       const wav = await recordingToWav(clip)
-      const text = await serverStt(wav, lang)
-      h.onResult({ text, confidence: 0, alternatives: text ? [{ text, confidence: 0 }] : [] })
+      const { text, language } = await serverStt(wav, lang, hints)
+      h.onResult({ text, confidence: 0, alternatives: text ? [{ text, confidence: 0 }] : [], language })
     } catch (e) {
       if (e instanceof ApiError) h.onError(e.status === 429 ? 'other' : 'network')
       else if (e instanceof TypeError) h.onError('network')

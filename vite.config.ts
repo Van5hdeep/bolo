@@ -3,10 +3,10 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 import { serveApi } from './server/nodeAdapter.ts'
-import type { Env } from './server/gnani.ts'
+import type { GeminiEnv } from './server/gemini.ts'
 
 /** Serves /api/* (health, stt, tts) in `npm run dev` and `npm run preview`, with keys read from .env. */
-function apiPlugin(env: Env): Plugin {
+function apiPlugin(env: GeminiEnv): Plugin {
   type Server = { middlewares: { use: (path: string, fn: (req: never, res: never) => void) => void } }
   const attach = (server: Server) => {
     server.middlewares.use('/api', (req, res) => {
@@ -27,7 +27,7 @@ function apiPlugin(env: Env): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '') as Env
+  const env = loadEnv(mode, process.cwd(), '') as GeminiEnv
   return {
     plugins: [react(), apiPlugin(env)],
     test: { include: ['tests/**/*.test.ts'] },

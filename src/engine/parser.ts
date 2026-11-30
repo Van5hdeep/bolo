@@ -19,7 +19,7 @@ import {
   REPEAT_WORDS,
 } from '../data/glossary'
 import { wordsToDigits } from '../data/numbers'
-import { validBp, validHb, validMonth, validWeight } from '../domain/schema'
+import { validAge, validBp, validHb, validMobile, validMonth, validWeight } from '../domain/schema'
 import type { Asking, Extracted, Symptom } from '../domain/types'
 import { N, escapeRe, hasAny, noCommas, normalizeText, windowAround } from './text'
 
@@ -34,6 +34,23 @@ const BP_SEPARATORS = N(['by', 'bye', 'bai', 'bay', 'bata', 'baata', 'bte', 'ove
 const BP_KEYWORDS = N(['bp', 'b p', 'बीपी', 'बी पी', 'blood pressure', 'ब्लड प्रेशर'])
 const WEIGHT_UNITS = N(['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'किलो', 'केजी'])
 const WEIGHT_KEYWORDS = N(['weight', 'wajan', 'vajan', 'वजन'])
+const AGE_WORDS = N(['age', 'umra', 'umar', 'aayu', 'उम्र', 'उमर', 'आयु'])
+const YEAR_WORDS = N(['saal', 'sal', 'years', 'year', 'yrs', 'yr', 'varsh', 'साल', 'वर्ष'])
+const URINE_WORDS = N(['urine', 'peshab', 'mutra', 'पेशाब', 'मूत्र', 'यूरिन'])
+const ALBUMIN_WORDS = N(['albumin', 'protein', 'albumen', 'एल्ब्यूमिन', 'प्रोटीन'])
+const SUGAR_WORDS = N(['sugar', 'glucose', 'शुगर', 'चीनी'])
+const NORMAL_WORDS = N(['normal', 'theek', 'thik', 'sahi', 'clear', 'नॉर्मल', 'सामान्य', 'ठीक', 'सही'])
+const NOT_DONE_WORDS = N(['not done', 'nahi hui', 'nahi hua', 'nahi kiya', 'नहीं हुई', 'नहीं हुआ', 'नहीं की'])
+const CALCIUM_WORDS = N(['calcium', 'kailshiyam', 'कैल्शियम', 'कैल्सियम'])
+const FETAL_REDUCED = N(['bachcha kam hil*', 'baby moving less', 'less movement', 'reduced movement', 'hilta nahi', 'बच्चा कम हिल*', 'हिलता नहीं'])
+const FETAL_FELT = N(['bachcha hil raha', 'baby is moving', 'moving well', 'movement felt', 'movement hai', 'बच्चा हिल रहा', 'हरकत हो रही'])
+const DELIVERY_WORDS = N(['delivery', 'prasav', 'prasaw', 'janam', 'डिलीवरी', 'प्रसव'])
+const DELIVERY_PLACES: Array<[import('../domain/types').DeliveryPlace, string[]]> = [
+  ['govt_hospital', N(['sarkari aspatal', 'government hospital', 'govt hospital', 'district hospital', 'jila aspatal', 'सरकारी अस्पताल', 'जिला अस्पताल'])],
+  ['phc_chc', N(['phc', 'chc', 'health centre', 'health center', 'swasthya kendra', 'पीएचसी', 'सीएचसी', 'स्वास्थ्य केंद्र'])],
+  ['private', N(['private', 'nijee', 'nijji', 'निजी', 'प्राइवेट'])],
+  ['home', N(['ghar par', 'ghar me', 'ghar mein', 'at home', 'home delivery', 'घर पर', 'घर में'])],
+]
 const NOTE_KEYWORDS = N(['note', 'notes', 'नोट'])
 
 const alt = (xs: string[]) => xs.map((x) => escapeRe(x).replace(/ /g, ' ')).join('|')
@@ -267,6 +284,53 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
     conf.symptoms = 0.7
   }
 
+  // ---- age, mobile number
+  const ageM =
+    take(new RegExp(`(?<=^| )(?:${alt(AGE_WORDS)}) (\\d{2})(?= |$)`)) ??
+    take(new RegExp(`(?<![\\d.])(\\d{2}) (?:${alt(YEAR_WORDS)})(?= |$)`))
+  if (ageM && validAge(Number(ageM[1]))) {
+    out.age = Number(ageM[1])
+    conf.age = 0.85
+  }
+  const mobileM = take(/(?<![\d.])([6-9]\d{4}) ?(\d{5})(?![\d.])/)
+  if (mobileM && validMobile(`${mobileM[1]}${mobileM[2]}`)) {
+    out.mobile = `${mobileM[1]}${mobileM[2]}`
+    conf.mobile = 0.9
+  }
+
+  // ---- urine test, calcium, fetal movement, place of delivery
+  const urineWin = windowAround(work, URINE_WORDS, 2, 6)
+  if (urineWin) {
+    const albumin = hasAny(urineWin.all, ALBUMIN_WORDS)
+    const sugar = hasAny(urineWin.all, SUGAR_WORDS)
+    if (hasAny(urineWin.all, NOT_DONE_WORDS) || (hasAny(urineWin.all, NO_WORDS) && !albumin && !sugar)) out.urineTest = 'not_done'
+    else if (albumin && sugar) out.urineTest = 'both'
+    else if (albumin) out.urineTest = 'albumin'
+    else if (sugar) out.urineTest = 'sugar'
+    else if (hasAny(urineWin.all, NORMAL_WORDS)) out.urineTest = 'normal'
+    if (out.urineTest) conf.urineTest = 0.85
+  }
+  const calciumWin = windowAround(work, CALCIUM_WORDS, 2, 5)
+  if (calciumWin) {
+    out.calciumGiven = !hasAny(calciumWin.all, NO_WORDS)
+    conf.calciumGiven = 0.85
+  }
+  const flatNow = noCommas(work)
+  if (hasAny(flatNow, FETAL_REDUCED)) {
+    out.fetalMovement = 'reduced'
+    conf.fetalMovement = 0.8
+  } else if (hasAny(flatNow, FETAL_FELT)) {
+    out.fetalMovement = 'felt'
+    conf.fetalMovement = 0.8
+  }
+  if (hasAny(flatNow, DELIVERY_WORDS)) {
+    const place = DELIVERY_PLACES.find(([, words]) => hasAny(flatNow, words))
+    if (place) {
+      out.placeOfDelivery = place[0]
+      conf.placeOfDelivery = 0.8
+    }
+  }
+
   // ---- free note: everything after "note"
   const noteM = text.match(new RegExp(`(?<=^| )(?:${alt(NOTE_KEYWORDS)}) (.+)$`))
   if (noteM) out.notes = noteM[1].replace(/ , /g, ', ')
@@ -285,6 +349,24 @@ export function hasVisitFields(ex: Extracted): boolean {
     ex.ifaStatus != null ||
     ex.weightKg != null ||
     (ex.symptoms?.length ?? 0) > 0 ||
-    !!ex.notes
+    !!ex.notes ||
+    // everything else the extractors can return about the woman or the visit
+    ex.age != null ||
+    ex.husbandName != null ||
+    ex.mobile != null ||
+    ex.lmpDate != null ||
+    ex.gravida != null ||
+    ex.para != null ||
+    ex.previousCaesarean != null ||
+    ex.pulse != null ||
+    ex.urineTest != null ||
+    ex.calciumGiven != null ||
+    ex.fetalMovement != null ||
+    ex.placeOfDelivery != null ||
+    ex.transportArranged != null ||
+    ex.benefitRegistered != null ||
+    (ex.counselling?.length ?? 0) > 0 ||
+    ex.referredTo != null ||
+    ex.nextVisitDate != null
   )
 }

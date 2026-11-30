@@ -4,6 +4,8 @@ import type { Lang } from '../domain/types'
 export interface Health {
   stt: boolean
   tts: boolean
+  /** Gemini is configured: any language can be understood */
+  llm: boolean
 }
 
 export class ApiError extends Error {
@@ -18,11 +20,11 @@ export class ApiError extends Error {
 export async function fetchHealth(): Promise<Health> {
   try {
     const res = await fetch('/api/health')
-    if (!res.ok) return { stt: false, tts: false }
+    if (!res.ok) return { stt: false, tts: false, llm: false }
     const j = (await res.json()) as Partial<Health>
-    return { stt: !!j.stt, tts: !!j.tts }
+    return { stt: !!j.stt, tts: !!j.tts, llm: !!j.llm }
   } catch {
-    return { stt: false, tts: false }
+    return { stt: false, tts: false, llm: false }
   }
 }
 
@@ -49,14 +51,21 @@ export async function serverTts(text: string, lang: Lang, signal?: AbortSignal):
   return res.blob()
 }
 
-/** Transcript of a WAV clip. */
-export async function serverStt(wav: Uint8Array, lang: Lang): Promise<string> {
-  const res = await fetch(`/api/stt?lang=${lang}`, {
+export interface Transcript {
+  text: string
+  /** the language Gnani heard, when it can tell */
+  language: Lang | null
+}
+
+/** Transcript of a WAV clip. `lang` may be 'auto' to detect the language; `hints` are names from her register. */
+export async function serverStt(wav: Uint8Array, lang: Lang | 'auto', hints: string[] = []): Promise<Transcript> {
+  const hintParam = hints.length ? `&hints=${encodeURIComponent(JSON.stringify(hints.slice(0, 40)))}` : ''
+  const res = await fetch(`/api/stt?lang=${lang}${hintParam}`, {
     method: 'POST',
     headers: { 'Content-Type': 'audio/wav' },
     body: wav as BlobPart,
   })
   if (!res.ok) throw await failure(res)
-  const j = (await res.json()) as { text?: string }
-  return (j.text ?? '').trim()
+  const j = (await res.json()) as { text?: string; language?: Lang | null }
+  return { text: (j.text ?? '').trim(), language: j.language ?? null }
 }

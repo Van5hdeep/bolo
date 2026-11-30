@@ -6,8 +6,9 @@
  *   POST /api/stt      raw audio body (wav, mp3, ogg, flac, aac, m4a), ?lang=hi|en  ->  { text }
  *   POST /api/tts      { text, lang }                                              ->  audio/mpeg
  */
-import { isConfigured, isTtsAllowed, supportedAudio, synthesize, transcribe } from './gnani.ts'
-import type { Env, Lang } from './gnani.ts'
+import { asLang, isConfigured, isTtsAllowed, supportedAudio, synthesize, transcribe } from './gnani.ts'
+import { extractWithGemini, isLlmConfigured, translateWithGemini } from './gemini.ts'
+import type { GeminiEnv } from './gemini.ts'
 
 export interface ApiRequest {
   method: string
@@ -33,8 +34,6 @@ const json = (status: number, data: unknown): ApiResponse => ({
   body: JSON.stringify(data),
 })
 
-const asLang = (v: unknown): Lang => (v === 'en' ? 'en' : 'hi')
-
 /** Browsers always send Origin on cross-site fetches; refuse any that is not this site. */
 function sameOrigin(req: ApiRequest): boolean {
   const origin = req.headers.origin
@@ -47,13 +46,13 @@ function sameOrigin(req: ApiRequest): boolean {
   }
 }
 
-export async function handleApi(req: ApiRequest, env: Env): Promise<ApiResponse> {
+export async function handleApi(req: ApiRequest, env: GeminiEnv): Promise<ApiResponse> {
   if (!sameOrigin(req)) return json(403, { error: 'forbidden' })
 
   if (req.path === '/api/health') {
     if (req.method !== 'GET') return json(405, { error: 'method not allowed' })
     const ready = isConfigured(env)
-    return json(200, { stt: ready, tts: isTtsAllowed(env), provider: ready ? 'gnani' : null })
+    return json(200, { stt: ready, tts: isTtsAllowed(env), llm: isLlmConfigured(env), provider: ready ? 'gnani' : null })
   }
 
   if (req.path === '/api/tts') {
@@ -68,9 +67,11 @@ export async function handleApi(req: ApiRequest, env: Env): Promise<ApiResponse>
     const text = typeof data.text === 'string' ? data.text.trim() : ''
     if (!text) return json(400, { error: 'bad-request', message: 'text is required' })
     if (text.length > MAX_TEXT_CHARS) return json(413, { error: 'too-long' })
-    const r = await synthesize(env, text, asLang(data.lang))
+    const lang = asLang(data.lang) ?? 'hi'
+    const r = await synthesize(env, text, lang)
     if (!r.ok) {
       if (r.status === 403) return json(403, { error: 'tts-not-allowed', message: r.message })
+      if (r.status === 422) return json(422, { error: 'unsupported-language', message: r.message })
       return json(r.status === 429 ? 429 : 502, { error: 'upstream', message: r.message })
     }
     return {
@@ -89,10 +90,63 @@ export async function handleApi(req: ApiRequest, env: Env): Promise<ApiResponse>
     }
     if (req.body.length === 0) return json(400, { error: 'bad-request', message: 'empty audio' })
     if (req.body.length > MAX_AUDIO_BYTES) return json(413, { error: 'too-large' })
-    const r = await transcribe(env, req.body, contentType, asLang(req.query.get('lang')))
+    const langParam = req.query.get('lang')
+    const lang = langParam === 'auto' ? 'auto' : (asLang(langParam) ?? 'hi')
+    const r = await transcribe(env, req.body, contentType, lang, hintsFrom(req.query.get('hints')))
     if (!r.ok) return json(r.status === 429 ? 429 : 502, { error: 'upstream', message: r.message })
-    return json(200, { text: r.value.text, language: r.value.language ?? null })
+    return json(200, { text: r.value.text, language: r.value.language })
+  }
+
+  if (req.path === '/api/extract') {
+    if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
+    if (!isLlmConfigured(env)) return json(503, { error: 'not-configured' })
+    let data: { text?: unknown; expected?: unknown; lang?: unknown; today?: unknown }
+    try {
+      data = JSON.parse(new TextDecoder().decode(req.body)) as typeof data
+    } catch {
+      return json(400, { error: 'bad-request', message: 'body must be JSON' })
+    }
+    const text = typeof data.text === 'string' ? data.text.trim() : ''
+    if (!text) return json(400, { error: 'bad-request', message: 'text is required' })
+    if (text.length > MAX_TEXT_CHARS) return json(413, { error: 'too-long' })
+    const today = typeof data.today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.today) ? data.today : new Date().toISOString().slice(0, 10)
+    const r = await extractWithGemini(env, {
+      text,
+      expected: typeof data.expected === 'string' ? data.expected.slice(0, 30) : null,
+      lang: asLang(data.lang) ?? 'hi',
+      today,
+    })
+    if (!r.ok) return json(r.status === 429 ? 429 : 502, { error: 'upstream', message: r.message })
+    return json(200, { fields: r.value })
+  }
+
+  if (req.path === '/api/translate') {
+    if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
+    if (!isLlmConfigured(env)) return json(503, { error: 'not-configured' })
+    let data: { text?: unknown }
+    try {
+      data = JSON.parse(new TextDecoder().decode(req.body)) as typeof data
+    } catch {
+      return json(400, { error: 'bad-request', message: 'body must be JSON' })
+    }
+    const text = typeof data.text === 'string' ? data.text.trim() : ''
+    if (!text) return json(400, { error: 'bad-request', message: 'text is required' })
+    if (text.length > MAX_TEXT_CHARS) return json(413, { error: 'too-long' })
+    const r = await translateWithGemini(env, text)
+    if (!r.ok) return json(r.status === 429 ? 429 : 502, { error: 'upstream', message: r.message })
+    return json(200, { text: r.value })
   }
 
   return json(404, { error: 'not found' })
+}
+
+/** Names of women already in the worker's register, sent as speech hints: a JSON array, at most 40. */
+function hintsFrom(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const v: unknown = JSON.parse(raw)
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 40) : []
+  } catch {
+    return []
+  }
 }

@@ -1,10 +1,15 @@
 import type {
   Channel,
+  Counselling,
+  DeliveryPlace,
   Extracted,
+  FetalMovement,
   IfaStatus,
+  ReferredTo,
   SourceKey,
   Symptom,
   TTDoses,
+  UrineTest,
   Visit,
 } from './types'
 
@@ -14,10 +19,26 @@ export const RANGES = {
   bpDiastolic: { min: 40, max: 140 },
   hb: { min: 3, max: 18 },
   weightKg: { min: 30, max: 120 },
+  pulse: { min: 40, max: 180 },
+  age: { min: 10, max: 60 },
+  gravida: { min: 1, max: 15 },
+  para: { min: 0, max: 14 },
 } as const
 
 export const TT_VALUES: TTDoses[] = ['0', '1', '2', 'booster']
 export const IFA_VALUES: IfaStatus[] = ['has_tablets', 'finished', 'not_given']
+export const URINE_VALUES: UrineTest[] = ['normal', 'albumin', 'sugar', 'both', 'not_done']
+export const FETAL_VALUES: FetalMovement[] = ['felt', 'reduced', 'not_felt']
+export const DELIVERY_VALUES: DeliveryPlace[] = ['govt_hospital', 'phc_chc', 'private', 'home', 'undecided']
+export const REFERRED_VALUES: ReferredTo[] = ['phc', 'chc', 'district_hospital']
+export const COUNSELLING_VALUES: Counselling[] = [
+  'nutrition',
+  'danger_signs',
+  'institutional_delivery',
+  'breastfeeding',
+  'rest',
+  'family_planning',
+]
 export const SYMPTOM_VALUES: Symptom[] = [
   'bleeding',
   'swelling',
@@ -27,14 +48,18 @@ export const SYMPTOM_VALUES: Symptom[] = [
   'fever',
   'reduced_fetal_movement',
   'looks_anaemic',
+  'abdominal_pain',
+  'leaking_fluid',
+  'breathlessness',
+  'jaundice',
   'none',
 ]
 
+const pad = (n: number) => String(n).padStart(2, '0')
+
 export function today(): string {
   const d = new Date()
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${mm}-${dd}`
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 export function emptyVisit(): Visit {
@@ -43,41 +68,85 @@ export function emptyVisit(): Visit {
     spokenName: null,
     spokenWard: null,
     visitDate: today(),
+    ancVisitNo: null,
+    age: null,
+    husbandName: null,
+    mobile: null,
+    lmpDate: null,
+    gravida: null,
+    para: null,
+    previousCaesarean: null,
     gestationMonth: null,
     bpSystolic: null,
     bpDiastolic: null,
+    pulse: null,
+    weightKg: null,
     hbTested: null,
     hb: null,
+    urineTest: null,
     ttDoses: null,
     ifaStatus: null,
-    weightKg: null,
+    calciumGiven: null,
+    fetalMovement: null,
     symptoms: [],
+    placeOfDelivery: null,
+    transportArranged: null,
+    benefitRegistered: null,
+    counselling: [],
+    referredTo: null,
+    nextVisitDate: null,
     notes: '',
     referral: { needed: false, reasons: [] },
+    highRisk: false,
+    riskFactors: [],
     source: {},
   }
 }
 
-export const inRange = (v: number, r: { min: number; max: number }) =>
-  Number.isFinite(v) && v >= r.min && v <= r.max
+export const inRange = (v: number, r: { min: number; max: number }) => Number.isFinite(v) && v >= r.min && v <= r.max
+const intIn = (v: number, r: { min: number; max: number }) => Number.isInteger(v) && inRange(v, r)
 
-export function validMonth(v: number) {
-  return Number.isInteger(v) && inRange(v, RANGES.gestationMonth)
+export const validMonth = (v: number) => intIn(v, RANGES.gestationMonth)
+export const validBp = (sys: number, dia: number) =>
+  Number.isInteger(sys) && Number.isInteger(dia) && inRange(sys, RANGES.bpSystolic) && inRange(dia, RANGES.bpDiastolic) && sys > dia
+export const validHb = (v: number) => inRange(v, RANGES.hb)
+export const validWeight = (v: number) => inRange(v, RANGES.weightKg)
+export const validPulse = (v: number) => intIn(v, RANGES.pulse)
+export const validAge = (v: number) => intIn(v, RANGES.age)
+export const validGravida = (v: number) => intIn(v, RANGES.gravida)
+export const validPara = (v: number) => intIn(v, RANGES.para)
+export const validMobile = (v: string) => /^[6-9]\d{9}$/.test(v)
+
+/** A real calendar date written YYYY-MM-DD. */
+export function validIsoDate(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
 }
-export function validBp(sys: number, dia: number) {
-  return (
-    Number.isInteger(sys) &&
-    Number.isInteger(dia) &&
-    inRange(sys, RANGES.bpSystolic) &&
-    inRange(dia, RANGES.bpDiastolic) &&
-    sys > dia
-  )
+
+const dayMs = 86_400_000
+const dayNumber = (iso: string) => Math.floor(new Date(`${iso}T00:00:00Z`).getTime() / dayMs)
+
+/** Last period must be in the past and within the last 10 months. */
+export const validLmp = (lmp: string, visitDate: string) => {
+  if (!validIsoDate(lmp)) return false
+  const diff = dayNumber(visitDate) - dayNumber(lmp)
+  return diff >= 0 && diff <= 300
 }
-export function validHb(v: number) {
-  return inRange(v, RANGES.hb)
+/** Next visit must not be before this visit and not more than a year away. */
+export const validNextVisit = (next: string, visitDate: string) => {
+  if (!validIsoDate(next)) return false
+  const diff = dayNumber(next) - dayNumber(visitDate)
+  return diff >= 0 && diff <= 366
 }
-export function validWeight(v: number) {
-  return inRange(v, RANGES.weightKg)
+
+/** Expected delivery date: last period plus 280 days (Naegele's rule). Worked out, never said. */
+export function expectedDeliveryDate(lmp: string): string {
+  return new Date((dayNumber(lmp) + 280) * dayMs).toISOString().slice(0, 10)
+}
+/** Completed weeks of pregnancy on a given day, from the last period. */
+export function weeksOfPregnancy(lmp: string, onDate: string): number {
+  return Math.floor((dayNumber(onDate) - dayNumber(lmp)) / 7)
 }
 
 export type RequiredField = 'gestationMonth' | 'bp' | 'hb' | 'hbValue' | 'ttDoses' | 'ifaStatus'
@@ -107,9 +176,11 @@ export interface MergeResult {
   changed: SourceKey[]
 }
 
+const union = <T>(a: T[], b: T[]): T[] => [...new Set([...a, ...b])]
+
 /**
- * Merge an extraction into a visit. Only fields the speaker mentioned are touched
- * (this is how corrections work); out-of-range values are rejected.
+ * Merge an extraction into a visit. Only fields the speaker mentioned are touched (this is how
+ * corrections work); out-of-range or malformed values are rejected, never guessed.
  */
 export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): MergeResult {
   const visit: Visit = structuredClone(base)
@@ -132,11 +203,33 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
     visit.source[k] = { source: src, confidence: conf(k) }
     changed.push(k)
   }
-
-  if (ex.gestationMonth != null && validMonth(ex.gestationMonth) && conf('gestationMonth') >= 0.5) {
-    visit.gestationMonth = ex.gestationMonth
-    mark('gestationMonth')
+  /** set a scalar field when the value is present and valid */
+  const put = <K extends keyof Visit>(field: K, key: SourceKey, value: Visit[K] | null | undefined, ok: boolean) => {
+    if (value == null || !ok || conf(key) < 0.5) return
+    visit[field] = value
+    mark(key)
   }
+
+  put('gestationMonth', 'gestationMonth', ex.gestationMonth, ex.gestationMonth != null && validMonth(ex.gestationMonth))
+  put('age', 'age', ex.age, ex.age != null && validAge(ex.age))
+  put('husbandName', 'husbandName', ex.husbandName?.trim() || null, !!ex.husbandName?.trim() && ex.husbandName.trim().length <= 60)
+  put('mobile', 'mobile', ex.mobile, !!ex.mobile && validMobile(ex.mobile))
+  put('lmpDate', 'lmpDate', ex.lmpDate, !!ex.lmpDate && validLmp(ex.lmpDate, visit.visitDate))
+  put('gravida', 'gravida', ex.gravida, ex.gravida != null && validGravida(ex.gravida))
+  put('para', 'para', ex.para, ex.para != null && validPara(ex.para))
+  put('previousCaesarean', 'previousCaesarean', ex.previousCaesarean, typeof ex.previousCaesarean === 'boolean')
+  put('pulse', 'pulse', ex.pulse, ex.pulse != null && validPulse(ex.pulse))
+  put('weightKg', 'weightKg', ex.weightKg, ex.weightKg != null && validWeight(ex.weightKg))
+  put('urineTest', 'urineTest', ex.urineTest, !!ex.urineTest && URINE_VALUES.includes(ex.urineTest))
+  put('ttDoses', 'ttDoses', ex.ttDoses, !!ex.ttDoses && TT_VALUES.includes(ex.ttDoses))
+  put('ifaStatus', 'ifaStatus', ex.ifaStatus, !!ex.ifaStatus && IFA_VALUES.includes(ex.ifaStatus))
+  put('calciumGiven', 'calciumGiven', ex.calciumGiven, typeof ex.calciumGiven === 'boolean')
+  put('fetalMovement', 'fetalMovement', ex.fetalMovement, !!ex.fetalMovement && FETAL_VALUES.includes(ex.fetalMovement))
+  put('placeOfDelivery', 'placeOfDelivery', ex.placeOfDelivery, !!ex.placeOfDelivery && DELIVERY_VALUES.includes(ex.placeOfDelivery))
+  put('transportArranged', 'transportArranged', ex.transportArranged, typeof ex.transportArranged === 'boolean')
+  put('benefitRegistered', 'benefitRegistered', ex.benefitRegistered, typeof ex.benefitRegistered === 'boolean')
+  put('referredTo', 'referredTo', ex.referredTo, !!ex.referredTo && REFERRED_VALUES.includes(ex.referredTo))
+  put('nextVisitDate', 'nextVisitDate', ex.nextVisitDate, !!ex.nextVisitDate && validNextVisit(ex.nextVisitDate, visit.visitDate))
 
   if (ex.bpSystolic != null && ex.bpDiastolic != null && validBp(ex.bpSystolic, ex.bpDiastolic)) {
     visit.bpSystolic = ex.bpSystolic
@@ -160,32 +253,23 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
     mark('hbTested')
   }
 
-  if (ex.ttDoses != null && TT_VALUES.includes(ex.ttDoses) && conf('ttDoses') >= 0.5) {
-    visit.ttDoses = ex.ttDoses
-    mark('ttDoses')
-  }
-  if (ex.ifaStatus != null && IFA_VALUES.includes(ex.ifaStatus) && conf('ifaStatus') >= 0.5) {
-    visit.ifaStatus = ex.ifaStatus
-    mark('ifaStatus')
-  }
-  if (ex.weightKg != null && validWeight(ex.weightKg)) {
-    visit.weightKg = ex.weightKg
-    mark('weightKg')
-  }
   if (ex.symptoms && ex.symptoms.length) {
     const incoming = ex.symptoms.filter((s) => SYMPTOM_VALUES.includes(s))
     const real = incoming.filter((s) => s !== 'none')
     let next: Symptom[]
-    if (real.length) {
-      next = [...new Set([...visit.symptoms.filter((s) => s !== 'none'), ...real])]
-    } else if (incoming.includes('none') && visit.symptoms.filter((s) => s !== 'none').length === 0) {
-      next = ['none']
-    } else {
-      next = visit.symptoms
-    }
+    if (real.length) next = union(visit.symptoms.filter((s) => s !== 'none'), real)
+    else if (incoming.includes('none') && visit.symptoms.filter((s) => s !== 'none').length === 0) next = ['none']
+    else next = visit.symptoms
     if (next.join() !== visit.symptoms.join()) {
       visit.symptoms = next
       mark('symptoms')
+    }
+  }
+  if (ex.counselling && ex.counselling.length) {
+    const next = union(visit.counselling, ex.counselling.filter((c) => COUNSELLING_VALUES.includes(c)))
+    if (next.join() !== visit.counselling.join()) {
+      visit.counselling = next
+      mark('counselling')
     }
   }
   if (ex.notes && ex.notes.trim()) {

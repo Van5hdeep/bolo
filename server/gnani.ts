@@ -3,8 +3,6 @@
  * comes from the environment and is never sent to the browser.
  * Docs: https://docs.gnani.ai/api/TTS/tts-inference and https://docs.gnani.ai/api/STT/speech-to-text
  */
-import beneficiaries from '../src/data/beneficiaries.json' with { type: 'json' }
-
 export interface Env {
   GNANI_API_KEY?: string
   GNANI_TTS_MODEL?: string
@@ -12,7 +10,17 @@ export interface Env {
   GNANI_STT_MODEL?: string
 }
 
-export type Lang = 'hi' | 'en'
+export type Lang = 'hi' | 'en' | 'mr' | 'bn' | 'gu' | 'ta' | 'te' | 'kn' | 'ml' | 'pa' | 'as' | 'or'
+
+/** Languages Gnani can listen to and speak (Assamese and Odia are not covered). */
+const GNANI: Partial<Record<Lang, string>> = {
+  hi: 'hi-IN', en: 'en-IN', mr: 'mr-IN', bn: 'bn-IN', gu: 'gu-IN', pa: 'pa-IN', ta: 'ta-IN', te: 'te-IN', kn: 'kn-IN', ml: 'ml-IN',
+}
+export const gnaniCode = (l: Lang): string | null => GNANI[l] ?? null
+export const LANGS = ['hi', 'en', 'mr', 'bn', 'gu', 'ta', 'te', 'kn', 'ml', 'pa', 'as', 'or']
+export const asLang = (v: unknown): Lang | null => (typeof v === 'string' && LANGS.includes(v) ? (v as Lang) : null)
+/** Map a Gnani language code (hi-IN) back to ours (hi). */
+export const fromGnani = (code: string | null | undefined): Lang | null => asLang((code ?? '').split('-')[0].toLowerCase())
 
 const BASE = 'https://api.vachana.ai'
 
@@ -24,7 +32,10 @@ export type Result<T> = { ok: true; value: T } | { ok: false; status: number; me
 const DEFAULT_MODEL = 'timbre-v3.0'
 const DEFAULT_VOICE = 'Priyasharm'
 /** Used if the account cannot use the v3.0 voice: one per language from the v2.5 catalog. */
-const FALLBACK = { model: 'timbre-v2.5', voice: { hi: 'Nalini', en: 'Kaveri' } } as const
+const FALLBACK = {
+  model: 'timbre-v2.5',
+  voice: { hi: 'Nalini', en: 'Kaveri', mr: 'Zahira', bn: 'Kirra', gu: 'Falak', pa: 'Mehuli', ta: 'Asmita', te: 'Suhana', kn: 'Saanvi', ml: 'Reshma' } as Partial<Record<Lang, string>>,
+}
 
 // ---------------------------------------------------------------- shared
 
@@ -79,6 +90,7 @@ let ttsDenied = false
 export const isTtsAllowed = (env: Env): boolean => isConfigured(env) && !ttsDenied
 
 async function tts(env: Env, text: string, lang: Lang, model: string, voice: string): Promise<Response> {
+  const code = gnaniCode(lang) ?? 'en-IN'
   return call(`${BASE}/api/v1/tts/inference`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-API-Key-ID': env.GNANI_API_KEY ?? '' },
@@ -87,7 +99,7 @@ async function tts(env: Env, text: string, lang: Lang, model: string, voice: str
       model,
       voice,
       // Hindi replies mix Devanagari with a few Latin words; "auto" reads that as Hinglish.
-      language: lang === 'hi' ? 'auto' : 'en-IN',
+      language: lang === 'hi' ? 'auto' : code,
       speed: 1.0,
       audio_config: { sample_rate: 24000, num_channels: 1, sample_width: 2, container: 'mp3', bitrate: '64k' },
     }),
@@ -97,18 +109,19 @@ async function tts(env: Env, text: string, lang: Lang, model: string, voice: str
 export function synthesize(env: Env, text: string, lang: Lang): Promise<Result<Speech>> {
   return serial(async () => {
     if (!isConfigured(env)) return { ok: false, status: 503, message: 'Gnani is not configured' }
+    if (!gnaniCode(lang)) return { ok: false, status: 422, message: 'No Gnani voice for this language' }
     if (ttsDenied) return { ok: false, status: 403, message: 'Text-to-speech is not enabled for this API key' }
     const model = env.GNANI_TTS_MODEL?.trim() || DEFAULT_MODEL
     const voice = env.GNANI_TTS_VOICE?.trim() || DEFAULT_VOICE
     try {
       let res: Response
       if (useFallbackVoice) {
-        res = await tts(env, text, lang, FALLBACK.model, FALLBACK.voice[lang])
+        res = await tts(env, text, lang, FALLBACK.model, FALLBACK.voice[lang] ?? 'Nalini')
       } else {
         res = await tts(env, text, lang, model, voice)
         // a rejected model/voice (400) or scope (403): fall back to the v2.5 catalog and remember it
         if ((res.status === 400 || res.status === 403) && model !== FALLBACK.model) {
-          const retry = await tts(env, text, lang, FALLBACK.model, FALLBACK.voice[lang])
+          const retry = await tts(env, text, lang, FALLBACK.model, FALLBACK.voice[lang] ?? 'Nalini')
           if (retry.ok) {
             useFallbackVoice = true
             res = retry
@@ -129,17 +142,20 @@ export function synthesize(env: Env, text: string, lang: Lang): Promise<Result<S
 
 // ---------------------------------------------------------------- speech to text
 
-/** Words Prisma should expect: the women on the list and the medical terms the worker uses. */
-export function keyterms(): string[] {
-  const names = beneficiaries.flatMap((b) => [b.name, b.nameHi])
+/**
+ * Words Prisma should expect: the medical terms the worker uses plus the names of women she
+ * has already recorded (sent by the app from her own register; never a built-in list).
+ */
+export function keyterms(names: string[] = []): string[] {
   const terms = ['BP', 'Hb', 'TT', 'IFA', 'PHC', 'ward', 'ASHA', 'ANC', 'booster', 'hemoglobin']
-  return [...new Set([...names, ...terms])].slice(0, 200)
+  const clean = names.map((n) => n.trim()).filter((n) => n && n.length <= 60)
+  return [...new Set([...clean, ...terms])].slice(0, 200)
 }
 
 const TOPIC =
   'Antenatal care home visit recorded by an ASHA worker in India. She says the woman’s name and ward, ' +
   'month of pregnancy, blood pressure like 130 by 90, haemoglobin, TT doses, iron tablets and symptoms, ' +
-  'in Hindi mixed with English.'
+  'in an Indian language, often mixed with English.'
 
 const EXTENSIONS: Record<string, string> = {
   'audio/wav': 'wav',
@@ -159,34 +175,47 @@ export const supportedAudio = (contentType: string): string | null =>
 
 export interface Transcript {
   text: string
-  language?: string
+  language: Lang | null
 }
 
-async function stt(env: Env, audio: Uint8Array, contentType: string, lang: Lang, withContext: boolean): Promise<Response> {
+/** What Gnani should listen for: her chosen language plus English, or let it detect. */
+function languageCodes(lang: Lang | 'auto'): string {
+  if (lang === 'auto' || !gnaniCode(lang)) return 'indic-auto'
+  if (lang === 'en') return 'en-IN'
+  return `${gnaniCode(lang)},en-IN`
+}
+
+async function stt(env: Env, audio: Uint8Array, contentType: string, lang: Lang | 'auto', hints: string[], withContext: boolean): Promise<Response> {
   const ext = supportedAudio(contentType) ?? 'wav'
   const form = new FormData()
   form.set('audio_file', new Blob([audio as BlobPart], { type: contentType }), `speech.${ext}`)
   form.set('model', env.GNANI_STT_MODEL?.trim() || 'prisma-v3.0')
-  // Hindi speakers mix in English words, so listen for both and keep English words in Latin script.
-  form.set('language_code', lang === 'hi' ? 'hi-IN,en-IN' : 'en-IN')
-  form.set('format', lang === 'hi' ? 'codemix' : 'transcribe')
+  form.set('language_code', languageCodes(lang))
+  // keep English words (BP, TT) in Latin letters inside Indian-language text
+  form.set('format', lang === 'en' ? 'transcribe' : 'codemix')
   if (withContext) {
-    form.set('keyterms', JSON.stringify(keyterms()))
+    form.set('keyterms', JSON.stringify(keyterms(hints)))
     form.set('topic', TOPIC)
   }
   return call(`${BASE}/stt/v3`, { method: 'POST', headers: { 'X-API-Key-ID': env.GNANI_API_KEY ?? '' }, body: form })
 }
 
-export function transcribe(env: Env, audio: Uint8Array, contentType: string, lang: Lang): Promise<Result<Transcript>> {
+export function transcribe(
+  env: Env,
+  audio: Uint8Array,
+  contentType: string,
+  lang: Lang | 'auto',
+  hints: string[] = [],
+): Promise<Result<Transcript>> {
   return serial(async () => {
     if (!isConfigured(env)) return { ok: false, status: 503, message: 'Gnani is not configured' }
     try {
-      let res = await stt(env, audio, contentType, lang, true)
+      let res = await stt(env, audio, contentType, lang, hints, true)
       // if the extra context is rejected, try again with the audio alone
-      if (res.status === 400) res = await stt(env, audio, contentType, lang, false)
+      if (res.status === 400) res = await stt(env, audio, contentType, lang, hints, false)
       if (!res.ok) return { ok: false, status: res.status, message: await errorMessage(res) }
       const j = (await res.json()) as { transcript?: string; detected_language_code?: string }
-      return { ok: true, value: { text: (j.transcript ?? '').trim(), language: j.detected_language_code } }
+      return { ok: true, value: { text: (j.transcript ?? '').trim(), language: fromGnani(j.detected_language_code) } }
     } catch (e) {
       return { ok: false, status: 502, message: e instanceof Error ? e.message : 'network error' }
     }

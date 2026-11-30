@@ -1,5 +1,5 @@
 import { t } from '../data/prompts'
-import type { Beneficiary, EngineState, Lang, Visit } from '../domain/types'
+import type { EngineState, Lang, Visit, Woman } from '../domain/types'
 
 export interface QuickReply {
   /** what the button says */
@@ -8,46 +8,51 @@ export interface QuickReply {
   text: string
 }
 
-const ORDINAL_TEXT: Record<Lang, string[]> = {
+const ORDINAL_TEXT: Record<'hi' | 'en', string[]> = {
   hi: ['पहला', 'दूसरा', 'तीसरा', 'चौथा'],
   en: ['first', 'second', 'third', 'fourth'],
 }
+const ordinal = (lang: Lang, i: number) => ORDINAL_TEXT[lang === 'hi' ? 'hi' : 'en'][i] ?? String(i + 1)
 
 /**
  * One-tap answers for the question currently being asked. They go through the same
  * extractor and engine as typed or spoken input; nothing here bypasses the rules.
+ * Words that the rule-based parser reads are sent in Hindi or English; other languages send
+ * plain digits or yes/no, which every language path understands.
  */
 export function quickReplies(s: EngineState): QuickReply[] {
   const { lang } = s
+  const rule = lang === 'hi' ? 'hi' : 'en'
   const yesNo: QuickReply[] = [
-    { label: t(lang, 'chip.yes'), text: t(lang, 'chip.yes') },
-    { label: t(lang, 'chip.no'), text: t(lang, 'chip.no') },
+    { label: t(lang, 'chip.yes'), text: t(rule, 'chip.yes') },
+    { label: t(lang, 'chip.no'), text: t(rule, 'chip.no') },
   ]
   switch (s.asking) {
     case 'confirm':
     case 'recheck':
-    case 'newWoman':
     case 'discard':
       return yesNo
+    case 'extra':
+      return [{ label: t(lang, 'chip.nothingMore'), text: rule === 'hi' ? 'और कुछ नहीं' : 'nothing more' }]
     case 'hb':
-      return [{ label: t(lang, 'chip.notDone'), text: t(lang, 'chip.no') }]
+      return [{ label: t(lang, 'chip.notDone'), text: t(rule, 'chip.no') }]
     case 'ttDoses':
       return [
-        { label: t(lang, 'chip.none'), text: t(lang, 'chip.no') },
+        { label: t(lang, 'chip.none'), text: t(rule, 'chip.no') },
         { label: t(lang, 'chip.one'), text: '1' },
         { label: t(lang, 'chip.two'), text: '2' },
-        { label: t(lang, 'chip.booster'), text: t(lang, 'chip.booster') },
+        { label: t(lang, 'chip.booster'), text: t(rule, 'chip.booster') },
       ]
     case 'ifaStatus':
       return [
-        { label: t(lang, 'chip.has'), text: lang === 'hi' ? 'है' : 'have' },
-        { label: t(lang, 'chip.finished'), text: t(lang, 'chip.finished') },
-        { label: t(lang, 'chip.notGiven'), text: lang === 'hi' ? 'नहीं मिली' : 'not given' },
+        { label: t(lang, 'chip.has'), text: rule === 'hi' ? 'है' : 'have' },
+        { label: t(lang, 'chip.finished'), text: t(rule, 'chip.finished') },
+        { label: t(lang, 'chip.notGiven'), text: rule === 'hi' ? 'नहीं मिली' : 'not given' },
       ]
     case 'which':
-      return s.candidates.map((c: Beneficiary, i: number) => ({
-        label: `${lang === 'hi' ? c.nameHi : c.name}, ${t(lang, 'ui.ward')} ${c.ward}`,
-        text: ORDINAL_TEXT[lang][i] ?? String(i + 1),
+      return s.candidates.map((c: Woman, i: number) => ({
+        label: [c.name, c.ward != null ? `${t(lang, 'ui.ward')} ${c.ward}` : '', c.husbandName ?? ''].filter(Boolean).join(', '),
+        text: ordinal(lang, i),
       }))
     default:
       return []
@@ -57,14 +62,35 @@ export function quickReplies(s: EngineState): QuickReply[] {
 /** Which record fields differ between two visits (used to flash what was just filled). */
 export function changedFields(prev: Visit, next: Visit): string[] {
   const out: string[] = []
-  if (prev.beneficiaryId !== next.beneficiaryId) out.push('woman')
-  if (prev.gestationMonth !== next.gestationMonth) out.push('month')
-  if (prev.bpSystolic !== next.bpSystolic || prev.bpDiastolic !== next.bpDiastolic) out.push('bp')
-  if (prev.hbTested !== next.hbTested || prev.hb !== next.hb) out.push('hb')
-  if (prev.ttDoses !== next.ttDoses) out.push('tt')
-  if (prev.ifaStatus !== next.ifaStatus) out.push('ifa')
-  if (prev.weightKg !== next.weightKg) out.push('weight')
-  if (prev.symptoms.join() !== next.symptoms.join()) out.push('symptoms')
-  if (prev.notes !== next.notes) out.push('notes')
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  const check = (key: string, ...pairs: Array<[unknown, unknown]>) => {
+    if (pairs.some(([a, b]) => !same(a, b))) out.push(key)
+  }
+  check('woman', [prev.beneficiaryId, next.beneficiaryId], [prev.ancVisitNo, next.ancVisitNo])
+  check('age', [prev.age, next.age])
+  check('husband', [prev.husbandName, next.husbandName])
+  check('mobile', [prev.mobile, next.mobile])
+  check('lmp', [prev.lmpDate, next.lmpDate])
+  check('gravida', [prev.gravida, next.gravida])
+  check('para', [prev.para, next.para])
+  check('caesarean', [prev.previousCaesarean, next.previousCaesarean])
+  check('month', [prev.gestationMonth, next.gestationMonth])
+  check('bp', [prev.bpSystolic, next.bpSystolic], [prev.bpDiastolic, next.bpDiastolic])
+  check('pulse', [prev.pulse, next.pulse])
+  check('weight', [prev.weightKg, next.weightKg])
+  check('hb', [prev.hbTested, next.hbTested], [prev.hb, next.hb])
+  check('urine', [prev.urineTest, next.urineTest])
+  check('fetal', [prev.fetalMovement, next.fetalMovement])
+  check('tt', [prev.ttDoses, next.ttDoses])
+  check('ifa', [prev.ifaStatus, next.ifaStatus])
+  check('calcium', [prev.calciumGiven, next.calciumGiven])
+  check('symptoms', [prev.symptoms, next.symptoms])
+  check('delivery', [prev.placeOfDelivery, next.placeOfDelivery])
+  check('transport', [prev.transportArranged, next.transportArranged])
+  check('benefit', [prev.benefitRegistered, next.benefitRegistered])
+  check('counselling', [prev.counselling, next.counselling])
+  check('referredTo', [prev.referredTo, next.referredTo])
+  check('nextVisit', [prev.nextVisitDate, next.nextVisitDate])
+  check('notes', [prev.notes, next.notes])
   return out
 }

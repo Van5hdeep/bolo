@@ -1,7 +1,7 @@
 /** Connects the plain handlers to Node's request/response objects (Vite and Vercel both use them). */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { MAX_AUDIO_BYTES, handleApi } from './handlers.ts'
-import type { Env } from './gnani.ts'
+import type { GeminiEnv } from './gemini.ts'
 
 async function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array | null> {
   const chunks: Buffer[] = []
@@ -15,7 +15,7 @@ async function readBody(req: IncomingMessage, limit: number): Promise<Uint8Array
   return new Uint8Array(Buffer.concat(chunks))
 }
 
-export async function serveApi(req: IncomingMessage, res: ServerResponse, env: Env, pathOverride?: string): Promise<void> {
+export async function serveApi(req: IncomingMessage, res: ServerResponse, env: GeminiEnv, pathOverride?: string): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const body = req.method === 'GET' ? new Uint8Array() : await readBody(req, MAX_AUDIO_BYTES + 1024)
   if (body === null) {

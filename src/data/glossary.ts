@@ -9,11 +9,15 @@ import { N } from '../engine/text'
 export const YES_WORDS = N([
   'haan', 'han', 'ha', 'haa', 'ji', 'jee', 'sahi', 'theek', 'thik', 'yes', 'yeah', 'yep', 'correct', 'ok', 'okay',
   'हाँ', 'हां', 'हा', 'जी', 'सही', 'ठीक', 'ठीक है',
+  // other languages
+  'होय', 'हो', 'হ্যাঁ', 'হয়', 'ஆமாம்', 'ஆம்', 'అవును', 'ಹೌದು', 'അതെ', 'હા', 'ਹਾਂ', 'ਜੀ', 'ହଁ', 'ହୁଁ',
 ])
 
 export const NO_WORDS = N([
   'nahi', 'nahin', 'nhi', 'nai', 'na', 'no', 'galat', 'wrong', 'not',
   'नहीं', 'नही', 'ना', 'गलत',
+  // other languages
+  'नाही', 'না', 'নাহ', 'নহয়', 'இல்லை', 'இல்ல', 'లేదు', 'కాదు', 'ಇಲ್ಲ', 'ಅಲ್ಲ', 'ഇല്ല', 'ના', 'ਨਹੀਂ', 'ନା', 'ନାହିଁ',
 ])
 
 export const REPEAT_WORDS = N([
@@ -27,6 +31,13 @@ export const CANCEL_WORDS = N([
 ])
 
 export const SKIP_WORDS = N(['skip', 'chhodo', 'chodo', 'aage badho', 'छोड़ो', 'छोड दो', 'आगे बढ़ो'])
+
+/** "nothing more to add" at the end of a visit */
+export const NOTHING_MORE_WORDS = N([
+  'nothing more', 'nothing else', 'no more', 'thats all', 'that is all', 'done', 'finish', 'finished', 'nothing',
+  'aur kuch nahi', 'bas', 'kuch nahi', 'koi nahi', 'ho gaya', 'khatam',
+  'और कुछ नहीं', 'बस', 'कुछ नहीं', 'कोई नहीं', 'हो गया', 'खत्म',
+])
 
 export const NEW_WOMAN_WORDS = N(['new woman', 'nayi mahila', 'nai mahila', 'new', 'नई महिला', 'नयी महिला'])
 
