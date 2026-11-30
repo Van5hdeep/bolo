@@ -57,6 +57,19 @@ The worker opens a new visit and **speaks**, in Hindi, English or a mix of both.
 
 ## Quick start
 
+### With Docker (one command, no keys needed)
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:3000. The app starts without any keys or `.env` file; without keys it runs in
+basic mode (Hindi and English, browser speech recognition, typed input). To turn on the optional
+services, set `GNANI_API_KEY` and `GEMINI_API_KEY` in your shell or in a `.env` file next to
+`docker-compose.yml` (see `.env.example`).
+
+### Without Docker
+
 You need Node.js 20.19 or newer.
 
 ```bash

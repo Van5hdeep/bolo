@@ -1,0 +1,12 @@
+services:
+  bolo:
+    build: .
+    ports:
+      - "3000:3000"
+    # Both keys are optional. With neither set, the app starts and runs in basic mode
+    # (Hindi and English, browser speech recognition). Keys are only read when you set them
+    # in your shell or in a .env file next to this file.
+    environment:
+      - GNANI_API_KEY=${GNANI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    restart: unless-stopped

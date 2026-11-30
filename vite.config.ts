@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '') as GeminiEnv
   return {
     plugins: [react(), apiPlugin(env)],
+    // allowedHosts: true lets the container answer on any host name or IP (Docker, a server, a tunnel).
+    preview: { host: true, port: 3000, allowedHosts: true },
     test: { include: ['tests/**/*.test.ts'] },
   }
 })
