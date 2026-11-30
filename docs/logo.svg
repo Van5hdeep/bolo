@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" width="360" height="120" role="img" aria-label="Bolo Register">
+  <g transform="translate(10 10) scale(2.5)">
+    <rect width="40" height="40" rx="9" fill="#0b5754"/>
+    <rect x="8" y="10.5" width="24" height="3.4" rx="1.7" fill="#fff"/>
+    <rect x="9.6" y="12" width="3.4" height="9" rx="1.7" fill="#fff"/>
+    <rect x="15.2" y="12" width="3.4" height="15" rx="1.7" fill="#fff"/>
+    <rect x="20.8" y="12" width="3.4" height="21" rx="1.7" fill="#f1b22e"/>
+    <rect x="26.4" y="12" width="3.4" height="11" rx="1.7" fill="#fff"/>
+  </g>
+  <text x="130" y="68" font-family="'IBM Plex Sans','Segoe UI',Arial,sans-serif" font-size="54" font-weight="600" fill="#0b5754">Bolo</text>
+  <text x="132" y="96" font-family="'IBM Plex Sans','Segoe UI',Arial,sans-serif" font-size="22" font-weight="500" letter-spacing="3" fill="#6b7a79">REGISTER</text>
+</svg>
