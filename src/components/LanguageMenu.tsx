@@ -6,9 +6,11 @@ import { LANGUAGES } from '../engine/language'
 
 interface Props {
   lang: Lang
-  /** true: replies follow the language she speaks */
+  /** true: the conversation follows the language she speaks */
   auto: boolean
-  onLang: (l: Lang, auto: boolean) => void
+  /** the language of the form and screens */
+  onLang: (l: Lang) => void
+  onAuto: (auto: boolean) => void
 }
 
 /** The translate glyph (a character and a Latin A): the usual sign for "change language". */
@@ -23,7 +25,7 @@ function TranslateIcon() {
   )
 }
 
-export function LanguageMenu({ lang, auto, onLang }: Props) {
+export function LanguageMenu({ lang, auto, onLang, onAuto }: Props) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -46,15 +48,15 @@ export function LanguageMenu({ lang, auto, onLang }: Props) {
   // put the focus on the chosen language when the menu opens
   useEffect(() => {
     if (!open) return
-    const items = root.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]')
-    const on = root.current?.querySelector<HTMLElement>('[aria-checked="true"]')
+    const items = root.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')
+    const on = root.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')
     ;(on ?? items?.[0])?.focus()
   }, [open])
 
-  const choose = (l: Lang, a: boolean) => {
+  const choose = (l: Lang) => {
     setOpen(false)
     button.current?.focus()
-    onLang(l, a)
+    onLang(l)
   }
 
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -63,7 +65,7 @@ export function LanguageMenu({ lang, auto, onLang }: Props) {
       button.current?.focus()
       return
     }
-    const items = Array.from(root.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])
+    const items = Array.from(root.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])
     const at = items.indexOf(document.activeElement as HTMLElement)
     const go = (i: number) => {
       e.preventDefault()
@@ -88,21 +90,22 @@ export function LanguageMenu({ lang, auto, onLang }: Props) {
       >
         <TranslateIcon />
         <span className="lang-current">{current.native}</span>
-        {auto && <span className="lang-auto">Auto</span>}
+        {auto && <span className="lang-auto" title={t(lang, 'ui.langReplyAuto')}>Auto</span>}
         <span className="sr-only">{t(lang, 'ui.language')}</span>
       </button>
 
       {open && (
         <div className="lang-popover" role="menu" aria-label={t(lang, 'ui.language')}>
-          <button type="button" role="menuitemradio" aria-checked={auto} className={`lang-item auto${auto ? ' on' : ''}`} onClick={() => choose(lang, true)}>
-            <span className="lang-name">{t(lang, 'ui.langAuto')}</span>
-            {auto && <span className="lang-tick" aria-hidden="true" />}
+          <button type="button" role="menuitemcheckbox" aria-checked={auto} className={`lang-item auto${auto ? ' on' : ''}`} onClick={() => onAuto(!auto)}>
+            <span className="lang-name">{t(lang, 'ui.langReplyAuto')}</span>
+            <span className={`lang-switch${auto ? ' on' : ''}`} aria-hidden="true" />
           </button>
           <div className="lang-rule" role="separator" />
+          <p className="lang-head">{t(lang, 'ui.langForm')}</p>
           {LANGUAGES.map((l) => {
-            const on = !auto && l.code === lang
+            const on = l.code === lang
             return (
-              <button key={l.code} type="button" role="menuitemradio" aria-checked={on} className={`lang-item${on ? ' on' : ''}`} lang={l.code} onClick={() => choose(l.code, false)}>
+              <button key={l.code} type="button" role="menuitemradio" aria-checked={on} className={`lang-item${on ? ' on' : ''}`} lang={l.code} onClick={() => choose(l.code)}>
                 <span className="lang-name">{l.native}</span>
                 <span className="lang-english">{l.english}</span>
                 {on && <span className="lang-tick" aria-hidden="true" />}

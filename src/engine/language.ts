@@ -73,7 +73,17 @@ const ENGLISH = new Set(
   normalizeText(
     'the is was has have had pressure blood month pregnant pregnancy weight tablets doses given done not she her and with ' +
       'seventh eighth ninth sixth fifth fourth third second first headache swelling bleeding visit delivery hospital ' +
-      'normal high low pulse urine test sugar protein movement moving referred next',
+      'normal high low pulse urine test sugar protein movement moving referred next ' +
+      'a an are were be been am i you he him his they them we our my me it its this that these those of in on at to for from by ' +
+      'or but no yes also very more less than then so as if when while after before about into out up down over under again ' +
+      'still just only some any all each every both one two three four five six seven eight nine ten twenty thirty forty fifty ' +
+      'kilos kilo kg years year old age husband wife mother father family home house village health worker nurse doctor ' +
+      'iron calcium tablet tablets finished taken ate eating drinking water food rest tired weak feeling feels felt ' +
+      'pain swelling feet legs face fever cough vomiting dizzy dizziness bleeding fits baby babys child children born ' +
+      'pregnancy period last date today tomorrow week weeks days day morning evening night went came reached told said ' +
+      'plans plan going will would should can could must need needs needed has have does did done good well fine better ' +
+      'counselled counseled nutrition danger signs transport arranged registered district hospital phc chc anm referral ' +
+      'notes note please check soon again here there where which what who how why because with without give gave given',
   ).split(' '),
 )
 
@@ -91,6 +101,42 @@ export function latinLang(text: string): Lang | null {
 const sameScriptFamily = (a: Lang, b: Lang) =>
   (a === 'hi' || a === 'mr') && (b === 'hi' || b === 'mr') ? true : (a === 'bn' || a === 'as') && (b === 'bn' || b === 'as')
 
+type Bucket = Lang | 'dev' | 'ben'
+
+/** The bucket a word's script belongs to ('dev' is Hindi or Marathi, 'ben' is Bengali or Assamese), or null for Latin. */
+function scriptBucket(word: string): Bucket | null {
+  for (const ch of word) {
+    const c = ch.codePointAt(0) ?? 0
+    for (const [lo, hi, lang] of RANGES) {
+      if (c >= lo && c <= hi) return lang === 'hi' ? 'dev' : lang === 'bn' ? 'ben' : lang
+    }
+  }
+  return null
+}
+
+/**
+ * How many words of each language a sentence has, for sentences that mix languages. Words in
+ * another script count for that script's language; Latin words count as Hindi (Hinglish) or
+ * English only when they are known words, so names, numbers and abbreviations (BP, Hb, TT) count for nothing.
+ */
+export function languageMix(text: string): Map<Bucket, number> {
+  const mix = new Map<Bucket, number>()
+  const add = (b: Bucket) => mix.set(b, (mix.get(b) ?? 0) + 1)
+  for (const raw of text.split(/[\s,.;:!?।|()"“”]+/)) {
+    const word = raw.replace(/[^\p{L}\p{M}\p{N}'-]/gu, '')
+    if (!/\p{L}/u.test(word)) continue
+    const bucket = scriptBucket(word)
+    if (bucket) {
+      add(bucket)
+      continue
+    }
+    const latin = normalizeText(word)
+    if (ROMAN_HINDI.has(latin)) add('hi')
+    else if (ENGLISH.has(latin)) add('en')
+  }
+  return mix
+}
+
 export interface LangHints {
   /** reported by speech recognition (Gnani) */
   detected?: Lang | null
@@ -105,6 +151,24 @@ export interface LangHints {
 export function replyLanguage(current: Lang, text: string, hints: LangHints = {}): Lang {
   const words = normalizeText(text).split(' ').filter(Boolean).length
   const reported = hints.detected ?? hints.llm ?? null
+
+  // A sentence in more than one language is answered in the one she used most.
+  const ranked = [...languageMix(text)].sort((a, b) => b[1] - a[1])
+  if (ranked.length >= 2) {
+    const resolve = (b: Bucket): Lang => {
+      if (b === 'dev') return reported === 'hi' || reported === 'mr' ? reported : current === 'hi' || current === 'mr' ? current : 'hi'
+      if (b === 'ben') {
+        if (/[ৰৱ]/.test(text)) return 'as'
+        return reported === 'bn' || reported === 'as' ? reported : current === 'bn' || current === 'as' ? current : 'bn'
+      }
+      return b
+    }
+    const top = ranked[0][1]
+    const tied = ranked.filter(([, n]) => n === top).map(([b]) => resolve(b))
+    // a tie goes to what the speech service or the AI heard, then to the language already in use
+    return tied.length === 1 ? tied[0] : ([reported, current].find((l) => l && tied.includes(l)) ?? tied[0])
+  }
+
   if (reported && words >= 2) return reported
   const script = scriptLang(text)
   if (script) {

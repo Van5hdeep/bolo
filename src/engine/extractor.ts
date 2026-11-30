@@ -1,11 +1,14 @@
 import { today } from '../domain/schema'
 import type { Extracted, ExtractContext, Lang } from '../domain/types'
+import { hasNonLatinLetters, latinName } from './formLanguage'
 import { isLang, scriptLang } from './language'
 import { parse } from './parser'
 
 export interface ExtractOptions {
   /** the server has a Gemini key, so any language can be understood */
   llm?: boolean
+  /** the language the visit record is written in: names and notes are put into it (English only for now) */
+  formLang?: Lang
   /** override fetch (tests) */
   fetcher?: typeof fetch
 }
@@ -51,9 +54,6 @@ async function askTranslate(text: string, fetcher: typeof fetch): Promise<string
   const out = r?.text?.trim()
   return out ? out : null
 }
-
-/** Letters outside the Latin alphabet: she is not typing or speaking in Latin letters. */
-const hasNonLatinLetters = (text: string) => /[^\p{Script=Latin}\P{L}]/u.test(text)
 
 /** How many visit fields an extraction found (not counting the name and ward). */
 function fieldCount(ex: Extracted): number {
@@ -101,6 +101,25 @@ function fill(target: Extracted, source: Extracted | null): number {
  * before they are used.
  */
 export async function extract(text: string, ctx: ExtractContext, opts: ExtractOptions = {}): Promise<Extracted> {
+  const ex = await read(text, ctx, opts)
+  return opts.formLang === 'en' ? toEnglishRecord(ex, opts) : ex
+}
+
+/** Names go into Latin letters (Hindi and Marathi names by rule, other scripts through the AI), and the note into English. */
+async function toEnglishRecord(ex: Extracted, opts: ExtractOptions): Promise<Extracted> {
+  const out: Extracted = { ...ex }
+  const fetcher = opts.fetcher ?? fetch
+  for (const key of ['name', 'husbandName'] as const) {
+    const v = out[key]
+    if (!v || !hasNonLatinLetters(v)) continue
+    const latin = latinName(v)
+    out[key] = hasNonLatinLetters(latin) && opts.llm ? ((await askTranslate(v, fetcher)) ?? v) : latin
+  }
+  if (out.notes && hasNonLatinLetters(out.notes) && opts.llm) out.notes = (await askTranslate(out.notes, fetcher)) ?? out.notes
+  return out
+}
+
+async function read(text: string, ctx: ExtractContext, opts: ExtractOptions): Promise<Extracted> {
   const rules = parse(text, { expected: ctx.expected, allowName: ctx.allowName })
   if (!opts.llm) return rules
   const fetcher = opts.fetcher ?? fetch

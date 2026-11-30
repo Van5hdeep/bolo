@@ -62,6 +62,11 @@ export default function App() {
   const [engine, setEngine] = useState<EngineState>(first.current.state)
   const [messages, setMessages] = useState<Message[]>([{ id: 1, who: 'app', text: first.current.say, at: clock(first.current.state.lang) }])
   const [stamps, setStamps] = useState<Record<string, number>>({})
+  // The language of the form and screens, chosen in the top bar. It never changes by itself:
+  // only the conversation follows the language she speaks (engine.lang).
+  const [uiLang, setUiLang] = useState<Lang>(() => savedLanguage().lang)
+  const uiRef = useRef(uiLang)
+  uiRef.current = uiLang
   const [screen, setScreen] = useState<Screen>('visit')
   const [tab, setTab] = useState<'chat' | 'record'>('chat')
 
@@ -155,13 +160,13 @@ export default function App() {
       if (speaker.hasVoice(lang)) return setVoiceNotice(null)
       // browser voices may still be loading
       if (ttsSupported() && window.speechSynthesis.getVoices().length === 0 && !hasServerVoice(lang)) return setVoiceNotice(null)
-      setVoiceNotice(t(lang, hasServerVoice(lang) ? 'ui.noVoice' : 'ui.noVoiceLang'))
+      setVoiceNotice(t(uiLang, hasServerVoice(lang) ? 'ui.noVoice' : 'ui.noVoiceLang'))
     }
     check()
     if (!ttsSupported()) return
     window.speechSynthesis.addEventListener('voiceschanged', check)
     return () => window.speechSynthesis.removeEventListener('voiceschanged', check)
-  }, [engine.lang, speaker, health.tts])
+  }, [engine.lang, uiLang, speaker, health.tts])
 
   useEffect(
     () => () => {
@@ -179,7 +184,7 @@ export default function App() {
       const cur = engineRef.current
       const heard = text.trim()
       if (heard) push('her', heard, cur.lang)
-      const extracted = heard ? await extract(heard, extractContext(cur), { llm: healthRef.current.llm }) : undefined
+      const extracted = heard ? await extract(heard, extractContext(cur), { llm: healthRef.current.llm, formLang: uiRef.current }) : undefined
       const r = step(
         cur,
         {
@@ -217,7 +222,7 @@ export default function App() {
       },
       onError: (kind: SpeechErrorKind) => {
         setProcessing(false)
-        setNotice(t(engineRef.current.lang, ERROR_NOTICE[kind]))
+        setNotice(t(uiRef.current, ERROR_NOTICE[kind]))
         // the voice server may have stopped or come back: look again before the next press
         if (kind === 'server') void refreshHealth()
       },
@@ -241,7 +246,7 @@ export default function App() {
     rec.start()
   }
   const stopListening = () => recRef.current?.stop()
-  const tooShort = () => setNotice(t(engineRef.current.lang, 'ui.holdHint'))
+  const tooShort = () => setNotice(t(uiRef.current, 'ui.holdHint'))
 
   // ---- actions
   const newVisit = () => {
@@ -258,12 +263,27 @@ export default function App() {
     setTab('chat')
   }
 
-  const changeLang = (lang: Lang, auto: boolean) => {
-    rememberLanguage({ lang, auto })
+  /** The language the conversation is held in. */
+  const setReplyLanguage = (lang: Lang, auto: boolean) => {
     recRef.current?.abort()
     speaker.cancel()
     commit(step(engineRef.current, { type: 'SET_LANG', lang, auto }, registerRef.current))
     setNotice(null)
+  }
+
+  /** The top-bar language: the form and screens. Replies keep following her speech unless that is switched off. */
+  const changeUiLang = (lang: Lang) => {
+    setUiLang(lang)
+    uiRef.current = lang
+    const { langAuto } = engineRef.current
+    rememberLanguage({ lang, auto: langAuto })
+    if (!langAuto) setReplyLanguage(lang, false)
+  }
+
+  /** On: replies follow the language she speaks. Off: replies stay in the form language. */
+  const changeAuto = (auto: boolean) => {
+    rememberLanguage({ lang: uiRef.current, auto })
+    setReplyLanguage(auto ? engineRef.current.lang : uiRef.current, auto)
   }
 
   const changeWoman = () => {
@@ -295,13 +315,13 @@ export default function App() {
     setSoundOn(!soundOn)
   }
 
-  const { lang } = engine
+  const { lang } = engine // the language of the conversation
   const status: Status = listening ? 'listening' : speaking ? 'speaking' : processing ? 'thinking' : 'ready'
   const understandsLang = lang === 'hi' || lang === 'en' || health.llm
   const notices = [
-    ...(micSupported ? [] : [t(lang, 'ui.unsupportedNote')]),
+    ...(micSupported ? [] : [t(uiLang, 'ui.unsupportedNote')]),
     ...(notice ? [notice] : []),
-    ...(understandsLang ? [] : [t(lang, 'ui.needsAi')]),
+    ...(understandsLang ? [] : [t(uiLang, 'ui.needsAi')]),
     ...(soundOn && voiceNotice ? [voiceNotice] : []),
   ]
   const quick = engine.phase === 'SAVED' ? [] : quickReplies(engine)
@@ -318,11 +338,12 @@ export default function App() {
     ].filter(Boolean).length
 
   return (
-    <div className="app" lang={lang === 'en' ? 'en' : lang}>
+    <div className="app" lang={uiLang}>
       <TopBar
-        lang={lang}
+        lang={uiLang}
         auto={engine.langAuto}
-        onLang={changeLang}
+        onLang={changeUiLang}
+        onAuto={changeAuto}
         screen={screen}
         onScreen={setScreen}
         onNewVisit={newVisit}
@@ -331,27 +352,27 @@ export default function App() {
 
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={screen === 'visit' && tab === 'chat'} className={screen === 'visit' && tab === 'chat' ? 'on' : ''} onClick={() => (setScreen('visit'), setTab('chat'))}>
-          {t(lang, 'ui.tabChat')}
+          {t(uiLang, 'ui.tabChat')}
         </button>
         <button role="tab" aria-selected={screen === 'visit' && tab === 'record'} className={screen === 'visit' && tab === 'record' ? 'on' : ''} onClick={() => (setScreen('visit'), setTab('record'))}>
-          {t(lang, 'ui.tabRecord')}
+          {t(uiLang, 'ui.tabRecord')}
           {missing > 0 && <span className="count">{missing}</span>}
         </button>
         <button role="tab" aria-selected={screen === 'saved'} className={screen === 'saved' ? 'on' : ''} onClick={() => setScreen('saved')}>
-          {t(lang, 'ui.navSaved')}
+          {t(uiLang, 'ui.navSaved')}
           <span className="count">{saved.length}</span>
         </button>
         <button role="tab" aria-selected={screen === 'dashboard'} className={screen === 'dashboard' ? 'on' : ''} onClick={() => setScreen('dashboard')}>
-          {t(lang, 'ui.navDashboard')}
+          {t(uiLang, 'ui.navDashboard')}
         </button>
       </div>
 
-      {screen === 'saved' && <SavedVisits visits={saved} lang={lang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} />}
-      {screen === 'dashboard' && <Dashboard stats={stats} lang={lang} onOpenSaved={() => setScreen('saved')} />}
+      {screen === 'saved' && <SavedVisits visits={saved} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} />}
+      {screen === 'dashboard' && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} />}
       {screen === 'visit' && (
         <div className="workspace" data-tab={tab}>
           <ChatPanel
-            lang={lang}
+            lang={uiLang}
             messages={messages}
             quick={quick}
             status={status}
@@ -370,7 +391,7 @@ export default function App() {
           />
           <RecordPanel
             visit={engine.visit}
-            lang={lang}
+            lang={uiLang}
             phase={engine.phase}
             asking={engine.asking}
             recheck={engine.recheck}

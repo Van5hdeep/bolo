@@ -9,14 +9,15 @@ interface Props {
   lang: Lang
   /** true: replies follow the language she speaks */
   auto: boolean
-  onLang: (l: Lang, auto: boolean) => void
+  onLang: (l: Lang) => void
+  onAuto: (auto: boolean) => void
   screen: Screen
   onScreen: (s: Screen) => void
   onNewVisit: () => void
   savedCount: number
 }
 
-export function TopBar({ lang, auto, onLang, screen, onScreen, onNewVisit, savedCount }: Props) {
+export function TopBar({ lang, auto, onLang, onAuto, screen, onScreen, onNewVisit, savedCount }: Props) {
   const item = (s: Screen, label: string, count?: number) => (
     <button className={`nav-item${screen === s ? ' current' : ''}`} aria-current={screen === s ? 'page' : undefined} onClick={() => onScreen(s)}>
       {label}
@@ -35,7 +36,7 @@ export function TopBar({ lang, auto, onLang, screen, onScreen, onNewVisit, saved
       </nav>
 
       <div className="topbar-end">
-        <LanguageMenu lang={lang} auto={auto} onLang={onLang} />
+        <LanguageMenu lang={lang} auto={auto} onLang={onLang} onAuto={onAuto} />
         <button className="btn primary" onClick={onNewVisit}>
           {t(lang, 'ui.newVisit')}
         </button>
