@@ -4,7 +4,10 @@ import {
   IFA_KEYWORDS,
   IFA_PHRASES,
   MONTH_WORDS,
+  GENERIC_NAME_WORDS,
   NAME_FILLERS,
+  NAME_INTRODUCERS,
+  NAME_LINK_WORDS,
   NAME_STOP_WORDS,
   NAME_SUFFIX_FILLERS,
   NO_WORDS,
@@ -81,10 +84,23 @@ function ordinalValue(tok: string): number | null {
   return null
 }
 
+/** A name made only of words like "patient" or "name" is no name at all. */
+export function isGenericName(name: string): boolean {
+  const words = normalizeText(name).split(' ').filter(Boolean)
+  return words.length === 0 || words.every((w) => GENERIC_NAME_WORDS.has(w))
+}
+
 function extractName(text: string): string | null {
   const tokens = text.split(' ')
   let i = 0
-  while (i < tokens.length && (NAME_FILLERS.has(tokens[i]) || tokens[i] === ',')) i++
+  // "patient ka naam Sita hai", "the name is Sita": the name is what follows the word for "name"
+  const intro = tokens.slice(0, 8).findIndex((tok) => NAME_INTRODUCERS.has(tok))
+  if (intro >= 0) {
+    i = intro + 1
+    while (i < tokens.length && (NAME_LINK_WORDS.has(tokens[i]) || tokens[i] === ',')) i++
+  } else {
+    while (i < tokens.length && (NAME_FILLERS.has(tokens[i]) || tokens[i] === ',')) i++
+  }
   const picked: string[] = []
   for (; i < tokens.length && picked.length < 4; i++) {
     const tok = tokens[i]
@@ -101,6 +117,7 @@ function extractName(text: string): string | null {
   }
   while (picked.length && NAME_SUFFIX_FILLERS.has(picked[picked.length - 1])) picked.pop()
   if (!picked.length) return null
+  if (picked.every((p) => GENERIC_NAME_WORDS.has(p))) return null
   if (SYMPTOM_FIRST_WORDS.has(picked[0])) return null
   if (picked.some((p) => NOT_A_NAME_WORDS.includes(p))) return null
   const joined = picked.join(' ')

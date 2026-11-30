@@ -2,7 +2,7 @@ import { today } from '../domain/schema'
 import type { Extracted, ExtractContext, Lang } from '../domain/types'
 import { hasNonLatinLetters, latinName } from './formLanguage'
 import { isLang, scriptLang } from './language'
-import { parse } from './parser'
+import { isGenericName, parse } from './parser'
 
 export interface ExtractOptions {
   /** the server has a Gemini key, so any language can be understood */
@@ -152,6 +152,8 @@ async function read(text: string, ctx: ExtractContext, opts: ExtractOptions): Pr
   merged.from = aiFields > 0 ? 'llm' : 'parser'
   // the name is only meaningful while the woman is being identified
   if (!ctx.allowName) delete merged.name
+  // "patient name" is what a person says when there is no name yet; do not keep it as one
+  if (merged.name && isGenericName(merged.name)) delete merged.name
   // fall back to the script she wrote in when the AI did not say which language it was
   if (!merged.language && script && script !== 'hi') merged.language = script as Lang
   return merged

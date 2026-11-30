@@ -147,3 +147,19 @@ describe('parser: name', () => {
     expect(parse('khoon ki kami hai', { allowName: true }).name).toBeUndefined()
   })
 })
+
+describe('a name introduced by the word for "name"', () => {
+  it.each([
+    ['patient ka naam Sita Devi hai ward 4', 'Sita Devi'],
+    ['yeh toh patient ka naam Anita hai', 'Anita'],
+    ['the patient name is Rekha Kumari, ward 2', 'Rekha Kumari'],
+    ['mera naam Sunita hai', 'Sunita'],
+    ['मरीज़ का नाम गीता देवी है', 'गीता देवी'],
+  ])('%s', (text, name) => {
+    expect(parse(text, { expected: 'name', allowName: true }).name).toBe(name)
+  })
+
+  it.each(['patient name ward 4', 'yeh toh patient hai', 'patient name', 'the woman'])('"%s" gives no name', (text) => {
+    expect(parse(text, { expected: 'name', allowName: true }).name).toBeUndefined()
+  })
+})

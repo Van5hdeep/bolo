@@ -70,6 +70,11 @@ export function submitVisits(ids: string[]): void {
   write(read().map((v) => (ids.includes(v.id) && v.status === 'saved' ? { ...v, status: 'submitted', submittedAt: now } : v)))
 }
 
+/** Remove one saved visit for good. */
+export function deleteVisit(id: string): void {
+  write(read().filter((v) => v.id !== id))
+}
+
 export function clearVisits(): void {
   try {
     localStorage.removeItem(KEY)

@@ -152,8 +152,8 @@ export const SYMPTOM_PHRASES: Array<[Symptom, string[]]> = [
 export const NAME_STOP_WORDS = new Set(
   N([
     'ki', 'ka', 'ke', 'ko', 'ne', 'se', 'mein', 'me', 'hai', 'hain', 'hui', 'hua', 'bp', 'tt', 'ifa', 'iron', 'hb', 'ward', 'vard', 'month', 'mahina', 'mahine',
-    'weight', 'wajan', 'vajan', 'note', 'notes',
-    'की', 'का', 'के', 'को', 'ने', 'से', 'में', 'है', 'हैं', 'बीपी', 'टीटी', 'आयरन', 'वार्ड', 'महीना', 'महीने', 'वजन', 'नोट',
+    'weight', 'wajan', 'vajan', 'note', 'notes', 'patient', 'patients',
+    'की', 'का', 'के', 'को', 'ने', 'से', 'में', 'है', 'हैं', 'बीपी', 'टीटी', 'आयरन', 'वार्ड', 'महीना', 'महीने', 'वजन', 'नोट', 'मरीज', 'पेशेंट',
   ]),
 )
 
@@ -161,8 +161,20 @@ export const NAME_STOP_WORDS = new Set(
 export const NAME_FILLERS = new Set(
   N([
     'namaste', 'namaskar', 'hello', 'hi', 'aaj', 'maine', 'main', 'mai', 'visit', 'jaanch', 'naam', 'mera', 'name', 'woman', 'mahila', 'the', 'is',
-    'नमस्ते', 'नमस्कार', 'आज', 'मैंने', 'मैं', 'नाम', 'मेरा', 'महिला', 'जाँच', 'जांच',
+    'patient', 'patients', 'mareez', 'mariz', 'mareeza', 'lady', 'yeh', 'ye', 'toh', 'this', 'my',
+    'नमस्ते', 'नमस्कार', 'आज', 'मैंने', 'मैं', 'नाम', 'मेरा', 'महिला', 'जाँच', 'जांच', 'मरीज', 'पेशेंट', 'यह', 'ये', 'तो',
   ]),
+)
+
+/** Words that introduce a name ("naam", "name is", "called"): the name is what follows them. */
+export const NAME_INTRODUCERS = new Set(N(['naam', 'name', 'named', 'called', 'नाम']))
+
+/** Skipped between the introducer and the name: "patient ka naam hai Sita", "the name is Sita". */
+export const NAME_LINK_WORDS = new Set(N(['hai', 'hain', 'is', 'ka', 'ki', 'ke', 'toh', 'to', 'h', 'है', 'हैं', 'का', 'की', 'के', 'तो', ':']))
+
+/** Words that say "a woman" but are not a name: a name made only of these is no name. */
+export const GENERIC_NAME_WORDS = new Set(
+  N(['patient', 'patients', 'name', 'naam', 'woman', 'women', 'lady', 'mahila', 'mareez', 'mariz', 'mareeza', 'person', 'someone', 'yeh', 'ye', 'toh', 'this', 'hai', 'is', 'the', 'a', 'मरीज', 'पेशेंट', 'महिला', 'नाम', 'यह', 'ये', 'तो', 'है']),
 )
 
 /** Trailing words dropped from a name. */

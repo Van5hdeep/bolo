@@ -29,6 +29,7 @@ export function quickReplies(s: EngineState): QuickReply[] {
   ]
   switch (s.asking) {
     case 'confirm':
+      return [] // she presses Save, or tells me what to change
     case 'recheck':
     case 'discard':
       return yesNo

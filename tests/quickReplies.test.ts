@@ -22,15 +22,13 @@ describe('quick replies', () => {
     expect(r.state.asking).toBe('extra')
   })
 
-  it('offers "nothing more" and then yes/no at the read-back, and yes saves', () => {
+  it('offers "nothing more", then no buttons at the read-back: she presses Save', () => {
     let r = say(start(), ROMAN)
     r = say(r, 'nahi hui')
     expect(labels(r.state)).toEqual(['और कुछ नहीं'])
     r = say(r, quickReplies(r.state)[0].text)
     expect(r.state.asking).toBe('confirm')
-    expect(labels(r.state)).toEqual(['हाँ', 'नहीं'])
-    r = say(r, quickReplies(r.state)[0].text)
-    expect(r.state.phase).toBe('SAVED')
+    expect(labels(r.state)).toEqual([])
   })
 
   it('every TT and IFA button lands on the value it names, in Hindi and English', () => {

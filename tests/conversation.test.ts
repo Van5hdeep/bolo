@@ -51,8 +51,14 @@ describe('conversation: the full flow', () => {
     expect(r.say).toContain('120 बटा 80')
     expect(r.say).not.toContain('रेफ़रल')
 
-    // 5. yes -> saved
+    // 5. yes does not save: it only reminds her to press Save
     r = say(r, 'haan')
+    expect(r.state.phase).toBe('CONFIRMING')
+    expect(r.ui.savedVisit).toBeUndefined()
+    expect(r.say).toContain('सेव बटन')
+
+    // 6. the Save button saves
+    r = step(r.state, { type: 'SAVE' }, REGISTRY)
     expect(r.state.phase).toBe('SAVED')
     expect(r.ui.savedVisit?.beneficiaryId).toBe('w:sunita-devi:4')
     expect(r.ui.savedVisit?.bpSystolic).toBe(120)
@@ -72,7 +78,8 @@ describe('conversation: the full flow', () => {
     r = say(r, 'बस')
     expect(r.state.phase).toBe('CONFIRMING')
     r = say(r, 'हाँ')
-    expect(r.state.phase).toBe('SAVED')
+    expect(r.state.phase).toBe('CONFIRMING')
+    expect(r.ui.savedVisit).toBeUndefined()
   })
 
   it('English replies when the language is English', () => {
@@ -84,7 +91,7 @@ describe('conversation: the full flow', () => {
     r = say(r, 'not done')
     expect(r.state.asking).toBe('extra')
     r = say(r, 'nothing more')
-    expect(r.say).toContain('Is this correct?')
+    expect(r.say).toContain('press the Save button')
     expect(r.say).toContain('BP 130 over 90')
   })
 
@@ -294,7 +301,7 @@ describe('conversation: save and commands', () => {
     let r = say(start(), ROMAN)
     r = say(r, 'nahi hui')
     r = say(r, 'nothing more')
-    r = say(r, 'haan')
+    r = step(r.state, { type: 'SAVE' }, REGISTRY)
     expect(r.state.phase).toBe('SAVED')
     r = say(r, 'Geeta Devi ward 1')
     expect(r.state.visit.beneficiaryId).toBe('w:geeta-devi:1')
@@ -382,7 +389,8 @@ describe('conversation: replies in the language she speaks', () => {
     r = say(r, 'nahi hui')
     r = say(r, 'nothing more')
     r = say(r, 'ஆமாம்')
-    expect(r.state.phase).toBe('SAVED')
+    expect(r.say).toContain('ठीक है') // understood as yes
+    expect(r.ui.savedVisit).toBeUndefined()
   })
 
   it('uses the LLM answer for yes/no when it is given', () => {
@@ -390,7 +398,8 @@ describe('conversation: replies in the language she speaks', () => {
     r = say(r, 'nahi hui')
     r = say(r, 'nothing more')
     r = say(r, 'zzzz', { extracted: { confidence: {}, answer: 'yes' } })
-    expect(r.state.phase).toBe('SAVED')
+    expect(r.say).toContain('ठीक है') // understood as yes
+    expect(r.ui.savedVisit).toBeUndefined()
   })
 })
 

@@ -16,7 +16,7 @@ import { extract } from './engine/extractor'
 import { hasServerVoice } from './engine/language'
 import { changedFields, quickReplies } from './engine/quickReplies'
 import { rememberLanguage, savedLanguage } from './store/language'
-import { listVisits, saveVisit, submitVisits } from './store/visits'
+import { deleteVisit, listVisits, saveVisit, submitVisits } from './store/visits'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
 import type { Health } from './voice/api'
@@ -305,6 +305,11 @@ export default function App() {
     keepSaved(r)
   }
 
+  const removeVisit = (id: string) => {
+    deleteVisit(id)
+    setSaved(listVisits())
+  }
+
   const submitToAnm = (ids: string[]) => {
     submitVisits(ids)
     setSaved(listVisits())
@@ -367,7 +372,7 @@ export default function App() {
         </button>
       </div>
 
-      {screen === 'saved' && <SavedVisits visits={saved} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} />}
+      {screen === 'saved' && <SavedVisits visits={saved} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} onDelete={removeVisit} />}
       {screen === 'dashboard' && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} />}
       {screen === 'visit' && (
         <div className="workspace" data-tab={tab}>

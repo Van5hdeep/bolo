@@ -9,9 +9,33 @@ interface Props {
   lang: Lang
   onBack: () => void
   onSubmit: (ids: string[]) => void
+  onDelete: (id: string) => void
 }
 
-export function SavedVisits({ visits, lang, onBack, onSubmit }: Props) {
+/** A Delete button that asks once before removing the visit. */
+function DeleteControl({ lang, onConfirm }: { lang: Lang; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false)
+  if (!asking) {
+    return (
+      <button className="btn quiet danger-text" onClick={() => setAsking(true)}>
+        {t(lang, 'ui.delete')}
+      </button>
+    )
+  }
+  return (
+    <span className="delete-ask" role="group" aria-label={t(lang, 'ui.deleteAsk')}>
+      <span className="delete-ask-text">{t(lang, 'ui.deleteAsk')}</span>
+      <button className="btn danger" onClick={onConfirm}>
+        {t(lang, 'ui.delete')}
+      </button>
+      <button className="btn" onClick={() => setAsking(false)}>
+        {t(lang, 'ui.cancel')}
+      </button>
+    </span>
+  )
+}
+
+export function SavedVisits({ visits, lang, onBack, onSubmit, onDelete }: Props) {
   const [openId, setOpenId] = useState<string | null>(null)
   const open = visits.find((v) => v.id === openId) ?? null
   const pending = visits.filter((v) => v.status === 'saved')
@@ -50,6 +74,9 @@ export function SavedVisits({ visits, lang, onBack, onSubmit }: Props) {
                   </th>
                   <th scope="col">{t(lang, 'ui.col.risk')}</th>
                   <th scope="col">{t(lang, 'ui.col.status')}</th>
+                  <th scope="col">
+                    <span className="sr-only">{t(lang, 'ui.delete')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -78,6 +105,16 @@ export function SavedVisits({ visits, lang, onBack, onSubmit }: Props) {
                     <td>
                       <span className={`statuspill ${v.status}`}>{t(lang, v.status === 'submitted' ? 'ui.status.submitted' : 'ui.status.saved')}</span>
                     </td>
+                    <td className="r">
+                      <DeleteControl
+                        key={v.id}
+                        lang={lang}
+                        onConfirm={() => {
+                          if (v.id === openId) setOpenId(null)
+                          onDelete(v.id)
+                        }}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -97,6 +134,16 @@ export function SavedVisits({ visits, lang, onBack, onSubmit }: Props) {
                 <button className="btn quiet" onClick={() => setOpenId(null)}>
                   {t(lang, 'ui.close')}
                 </button>
+              </div>
+              <div className="detail-delete">
+                <DeleteControl
+                  key={open.id}
+                  lang={lang}
+                  onConfirm={() => {
+                    setOpenId(null)
+                    onDelete(open.id)
+                  }}
+                />
               </div>
               <div className="detail-status">
                 <span className={`statuspill ${open.status}`}>{t(lang, open.status === 'submitted' ? 'ui.status.submitted' : 'ui.status.saved')}</span>

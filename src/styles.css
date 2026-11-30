@@ -1443,3 +1443,35 @@ select {
     padding: 0 5px;
   }
 }
+
+/* ------------------------------------------------------------ deleting a saved visit */
+.btn.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+.btn.danger:hover:not(:disabled) {
+  background: #8f1d17;
+  border-color: #8f1d17;
+}
+.btn.danger-text {
+  color: var(--danger);
+}
+.delete-ask {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.delete-ask-text {
+  color: var(--danger);
+  font-size: 13px;
+}
+.table td.r:last-child {
+  white-space: nowrap;
+}
+.detail-delete {
+  display: flex;
+  justify-content: flex-end;
+}

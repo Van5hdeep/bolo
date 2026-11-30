@@ -377,7 +377,8 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
         absorb(s, ex, ev, register)
         return advance(s, [])
       }
-      if (answer === 'yes') return saveVisit(s)
+      // saying "yes" never saves: only the Save button does
+      if (answer === 'yes') return respond(s, [t(lang, 'pressSave')])
       if (answer === 'no') {
         s.asking = 'change'
         return respond(s, [t(lang, 'askChange')])
