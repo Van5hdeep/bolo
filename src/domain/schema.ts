@@ -117,8 +117,16 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
   const changed: SourceKey[] = []
   const src = ex.from ?? opts.channel
 
-  const conf = (k: SourceKey | 'name'): number =>
-    (ex.confidence[k] ?? 0.9) * (opts.speechConfidence ?? 1)
+  // Numbers (BP, Hb) are risky to mis-hear, so their confidence is parser x speech and anything
+  // under 0.8 is read back for a spoken check. Other fields are only dropped (and asked again)
+  // when the browser itself reports under 0.5.
+  const speech = opts.speechConfidence
+  const numeric = (k: SourceKey | 'name') => k === 'bp' || k === 'hb'
+  const conf = (k: SourceKey | 'name'): number => {
+    const parsed = ex.confidence[k] ?? 0.9
+    if (speech === undefined) return parsed
+    return numeric(k) ? parsed * speech : speech < 0.5 ? Math.min(parsed, speech) : parsed
+  }
   const mark = (k: SourceKey) => {
     visit.source[k] = { source: src, confidence: conf(k) }
     changed.push(k)

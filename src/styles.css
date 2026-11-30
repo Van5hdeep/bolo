@@ -262,26 +262,97 @@ input:focus-visible {
   background: var(--card);
   border-top: 1px solid var(--line);
 }
+.mic-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
 .mic {
+  position: relative;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 64px;
+  padding: 0 12px;
   border: 0;
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
   font-size: 20px;
   font-weight: 700;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .mic:disabled {
   background: #cfd8d2;
   color: #3b4a41;
   cursor: not-allowed;
 }
+.mic.listening {
+  background: var(--red);
+  animation: pulse 1.2s ease-out infinite;
+}
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(179, 38, 30, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 16px rgba(179, 38, 30, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mic.listening {
+    animation: none;
+    box-shadow: 0 0 0 6px rgba(179, 38, 30, 0.35);
+  }
+}
 .mic-label {
   font-size: 16px;
+  line-height: 1.2;
+  text-align: center;
+}
+.side-btn {
+  flex: 0 0 52px;
+  min-height: 52px;
+  align-self: center;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 22px;
+}
+.side-btn.on {
+  border-color: var(--accent);
+  background: var(--green-bg);
+}
+.side-btn.off {
+  background: #eceeed;
+  color: var(--muted);
+}
+.notice {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  color: #6b3b00;
+  font-size: 15px;
+}
+.live {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #eaf3ff;
+  border: 1px solid #b6d0f5;
+  font-size: 17px;
+  max-height: 4.2em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.live-label {
+  font-weight: 700;
+  color: #1a4f9c;
 }
 .primary-btn {
   min-height: 52px;

@@ -12,7 +12,7 @@
 | Plan | What it delivers | Status | Est. time |
 |---|---|---|---|
 | Plan 1 | Project setup, UI, visit form, conversation engine, typed input, tests | DONE | 2 h |
-| Plan 2 | Voice in and out (browser speech), noise handling, read-back and confirm | TODO | 1.5 h |
+| Plan 2 | Voice in and out (browser speech), noise handling, read-back and confirm | PARTIAL | 1.5 h |
 | Plan 3 | Optional AI upgrade: LLM extraction + Sarvam speech through a server, both key-optional | TODO | 1.5 h |
 | Plan 4 | Saved visits screen, polish, Vercel deploy (live link), README | TODO | 1 h |
 | Plan 5 | Submission pack: demo video script and pitch deck PDF | TODO | 1 h |
@@ -287,7 +287,7 @@ Test sentence (Devanagari): `सुनीता देवी, वार्ड 4,
 
 Done when: typing the test sentence then answering the questions completes and saves a visit in the browser, all tests pass, code is pushed.
 
-### Plan 2: Voice in and out (status: TODO)
+### Plan 2: Voice in and out (status: PARTIAL)
 
 Goal: the same flow works by speaking on Chrome (desktop and Android).
 
@@ -302,6 +302,24 @@ Steps:
 8. Commit "Plan 2: voice input and spoken replies" and push.
 
 Done when: speaking the test sentence on Chrome fills the form, the app speaks its questions and read-back, "haan" saves the visit.
+
+**Plan 2 status: PARTIAL. Steps 1 to 6 are built; step 7 (real-phone test) is not done.**
+
+Built and checked:
+- `voice/stt.ts`: Web Speech adapter (`hi-IN` / `en-IN`, interim results, 3 alternatives). Hold-to-talk keeps listening across pauses by restarting the browser session and joining the parts; a quick tap switches to tap mode (a pause ends it). `pickBestAlternative` chooses the reading the parser can use most.
+- `voice/tts.ts`: picks the best `hi-IN` / `en-IN` voice (Hindi never falls back to an English voice), rate 0.95, queue, cancel. No voice: text only plus a notice.
+- `MicButton`: hold or tap, pulsing red ring, live "Heard:" line, disabled while the app speaks or thinks. Space / Enter toggles it for keyboard users. A sound on/off button and the keyboard icon (type box hidden until tapped) sit beside it.
+- Noise handling: empty or one-character result gives "did not hear"; a middling browser confidence (under 0.5) re-asks ordinary fields; BP and Hb (parser x speech confidence under 0.8) are read back for a spoken check before the full read-back.
+- No Web Speech (Firefox, some iOS): mic is disabled with a message and the type box opens by default.
+- 105 unit tests pass (a fake recognizer covers restart, tap mode, no-speech, blocked mic, abort). In the browser, a stand-in recognizer drove the real mic button through the full flow in Hindi and English, and speechSynthesis was called with an English voice at rate 0.95.
+
+Left to do (needs a person with a phone):
+1. Open the app in Chrome on an Android phone (`npm run dev -- --host`, or after deploy) and speak the test sentence in Hindi. The Chrome pane used for development has no real microphone or Hindi voice.
+2. Record below which phrases were heard correctly and which were not, and add the failing words to `src/data/glossary.ts`.
+3. Check that the first reply is spoken: Chrome only allows speech after a tap, so the opening greeting on page load is text only; replies after the first mic press are spoken.
+4. Check on the phone that a Hindi voice exists (Android Settings, Text-to-speech output). Without one the app shows the notice and stays text only.
+
+Phrases that worked / failed on a real phone: _not tested yet_
 
 ### Plan 3: Optional AI upgrade through a server (status: TODO)
 
@@ -367,6 +385,7 @@ Done when: script and deck PDF exist in `submission/`, pushed.
 ## 13. Change log
 
 - 30 Nov: plan written. Latest plan set to Plan 1.
+- 30 Nov: Plan 2 built, marked PARTIAL: everything except the real-phone test (step 7). Pointer stays on Plan 2 until that is done.
 - 30 Nov: Plan 1 done (82 unit tests pass, `npm run build` passes, test sentence checked by hand in the browser at 360px). Latest plan set to Plan 2.
   - Notes for Plan 2: `MicButton` is a disabled placeholder; `App.tsx` passes `channel: 'typed'` to the engine, switch to `'speech'` and pass `speechConfidence` when voice lands. The engine already re-confirms BP/Hb when `confidence x speechConfidence` is under 0.8 and re-asks other fields under 0.5. `extractor.ts` is the hook point for Plan 3.
   - Vite 8 / Vitest 5 / React 19 are in use; the build script is `tsc --noEmit && vite build`.

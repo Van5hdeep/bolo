@@ -268,6 +268,18 @@ describe('conversation: low confidence numbers', () => {
     expect(r.state.asking).toBe('bp')
   })
 
+  it('a middling speech confidence (0.55) keeps ordinary fields but re-checks the BP', () => {
+    let r = start()
+    r = say(r, ROMAN, { speechConfidence: 0.55 })
+    expect(r.state.visit.gestationMonth).toBe(7)
+    expect(r.state.visit.ttDoses).toBe('2')
+    expect(r.state.visit.ifaStatus).toBe('finished')
+    expect(r.state.asking).toBe('recheck')
+    expect(r.say).toContain('130 बटा 90')
+    r = say(r, 'haan')
+    expect(r.state.asking).toBe('hb')
+  })
+
   it('a non-numeric field below 0.5 confidence is asked again', () => {
     let r = start()
     r = say(r, 'Sunita Devi ward 4, saatwa mahina', { speechConfidence: 0.4 })
