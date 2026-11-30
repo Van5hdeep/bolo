@@ -19,7 +19,8 @@ export interface SpeechResult {
   language?: Lang | null
 }
 
-export type SpeechErrorKind = 'permission' | 'no-mic' | 'network' | 'other'
+/** network: the browser's own speech service. server: our voice server is unreachable. service: it answered with an error. busy: rate limited. */
+export type SpeechErrorKind = 'permission' | 'no-mic' | 'network' | 'server' | 'service' | 'busy' | 'other'
 
 export interface RecognizerHandlers {
   /** live text while she speaks (finished parts plus the part in progress) */

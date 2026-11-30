@@ -64,8 +64,9 @@ export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: 
       const { text, language } = await serverStt(wav, lang, hints)
       h.onResult({ text, confidence: 0, alternatives: text ? [{ text, confidence: 0 }] : [], language })
     } catch (e) {
-      if (e instanceof ApiError) h.onError(e.status === 429 ? 'other' : 'network')
-      else if (e instanceof TypeError) h.onError('network')
+      // say what is actually wrong: our server is down, the speech service failed, or it is busy
+      if (e instanceof ApiError) h.onError(e.status === 429 ? 'busy' : e.status === 404 || e.status === 503 ? 'server' : 'service')
+      else if (e instanceof TypeError) h.onError('server')
       else h.onError('other')
     }
   }

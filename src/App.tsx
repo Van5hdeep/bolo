@@ -29,6 +29,9 @@ const ERROR_NOTICE: Record<SpeechErrorKind, PromptKey> = {
   permission: 'ui.permission',
   'no-mic': 'ui.noMic',
   network: 'ui.network',
+  server: 'ui.serverDown',
+  service: 'ui.serviceError',
+  busy: 'ui.busy',
   other: 'ui.speechError',
 }
 
@@ -92,11 +95,23 @@ export default function App() {
   const nextId = useRef(2)
   const stampCounter = useRef(0)
 
-  useEffect(() => {
-    void fetchHealth().then((h) => {
+  const refreshHealth = () =>
+    fetchHealth().then((h) => {
       healthRef.current = h
       setHealth(h)
     })
+
+  useEffect(() => {
+    void refreshHealth()
+    // a server that was restarted while the tab was in the background is picked up on return
+    const onVisible = () => document.visibilityState === 'visible' && void refreshHealth()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const push = (who: Message['who'], text: string, lang: Lang) => {
@@ -199,6 +214,8 @@ export default function App() {
       onError: (kind: SpeechErrorKind) => {
         setProcessing(false)
         setNotice(t(engineRef.current.lang, ERROR_NOTICE[kind]))
+        // the voice server may have stopped or come back: look again before the next press
+        if (kind === 'server') void refreshHealth()
       },
       onEnd: () => {
         recRef.current = null
