@@ -1,0 +1,158 @@
+/**
+ * Plain word lists. Health staff can add words here without touching code.
+ * Phrases are matched on word boundaries; a trailing `*` matches any word starting with it.
+ * Hindi (Devanagari), romanized Hindi, Bhojpuri/Magahi variants and English all live together.
+ */
+import type { IfaStatus, Symptom, TTDoses } from '../domain/types'
+import { N } from '../engine/text'
+
+export const YES_WORDS = N([
+  'haan', 'han', 'ha', 'haa', 'ji', 'jee', 'sahi', 'theek', 'thik', 'yes', 'yeah', 'yep', 'correct', 'ok', 'okay',
+  'हाँ', 'हां', 'हा', 'जी', 'सही', 'ठीक', 'ठीक है',
+])
+
+export const NO_WORDS = N([
+  'nahi', 'nahin', 'nhi', 'nai', 'na', 'no', 'galat', 'wrong', 'not',
+  'नहीं', 'नही', 'ना', 'गलत',
+])
+
+export const REPEAT_WORDS = N([
+  'repeat', 'again', 'dobara', 'dubara', 'phir se', 'fir se', 'dohrao', 'dohraiye', 'say again',
+  'दोबारा', 'दुबारा', 'फिर से', 'दोहराओ', 'दोहराइए',
+])
+
+export const CANCEL_WORDS = N([
+  'cancel', 'band karo', 'band kardo', 'rehne do', 'raddh', 'radd',
+  'बंद करो', 'बंद कर दो', 'रहने दो', 'रद्द',
+])
+
+export const SKIP_WORDS = N(['skip', 'chhodo', 'chodo', 'aage badho', 'छोड़ो', 'छोड दो', 'आगे बढ़ो'])
+
+export const NEW_WOMAN_WORDS = N(['new woman', 'nayi mahila', 'nai mahila', 'new', 'नई महिला', 'नयी महिला'])
+
+export const MONTH_WORDS = N(['mahina*', 'mahine*', 'month*', 'maah', 'महीना*', 'महीने*', 'माह', 'मास'])
+
+export const WARD_WORDS = N(['ward', 'vard', 'word', 'वार्ड', 'वार्ड्', 'वॉर्ड'])
+export const WARD_FILLER = N(['number', 'no', 'nambar', 'nmbr', 'नंबर', 'नं'])
+
+/** Ordinal stems (prefix match) to month 1..9. English ordinals need an explicit month word. */
+export const ORDINAL_STEMS: Array<[string, number]> = (
+  [
+    ['pehl', 1], ['pahl', 1], ['first', 1], ['1st', 1], ['पहल', 1],
+    ['doosr', 2], ['dusr', 2], ['second', 2], ['2nd', 2], ['दूसर', 2], ['दुसर', 2],
+    ['teesr', 3], ['tisr', 3], ['third', 3], ['3rd', 3], ['तीसर', 3],
+    ['chauth', 4], ['chouth', 4], ['fourth', 4], ['4th', 4], ['चौथ', 4],
+    ['paanchw', 5], ['paanchv', 5], ['panchw', 5], ['panchv', 5], ['pachw', 5], ['fifth', 5], ['5th', 5], ['पांचव', 5], ['पाचव', 5],
+    ['chhath', 6], ['chhatw', 6], ['chhatv', 6], ['chatw', 6], ['sixth', 6], ['6th', 6], ['छठ', 6],
+    ['saatw', 7], ['saatv', 7], ['satw', 7], ['satv', 7], ['seventh', 7], ['7th', 7], ['सातव', 7],
+    ['aathw', 8], ['aathv', 8], ['athw', 8], ['athv', 8], ['eighth', 8], ['8th', 8], ['आठव', 8],
+    ['nauw', 9], ['nauv', 9], ['nawa', 9], ['navaa', 9], ['ninth', 9], ['9th', 9], ['नौव', 9], ['नवा', 9], ['नवें', 9],
+  ] as Array<[string, number]>
+).map(([s, v]) => [N([s])[0], v])
+
+export const HB_KEYWORDS = N([
+  'hb', 'hemoglobin', 'haemoglobin', 'heemoglobin', 'hb test', 'blood test',
+  'khoon ki jaanch', 'khoon jaanch', 'khoon ki janch', 'khoon janch',
+  'एचबी', 'एच बी', 'हीमोग्लोबिन', 'हिमोग्लोबिन', 'खून की जांच', 'खून जांच', 'खून की जाँच',
+])
+export const HB_DONE_WORDS = N(['hui', 'hua', 'hue', 'ho gayi', 'ho gaya', 'ho gai', 'done', 'tested', 'हुई', 'हुआ', 'हो गई', 'हो गयी', 'हो गया'])
+
+export const TT_KEYWORDS = N(['tt', 'tika', 'teeka', 'tike', 'teeke', 'tetanus', 'injection', 'टीटी', 'टीका', 'टीके', 'इंजेक्शन'])
+export const TT_PHRASES: Array<[TTDoses, string[]]> = [
+  ['booster', N(['booster', 'boosters', 'बूस्टर'])],
+  ['0', N(['nahi lage', 'nahi laga', 'nahin lage', 'nahi lagi', 'none', 'zero', 'koi nahi', 'not taken', 'not given', 'नहीं लगा', 'नहीं लगे', 'कोई नहीं'])],
+  ['2', N(['dono', 'donon', 'both', 'दोनों', 'दोनो', '2', 'two'])],
+  ['1', N(['1', 'one', 'pehla', 'pehli', 'first', 'एक', 'पहला', 'पहली'])],
+]
+
+export const IFA_KEYWORDS = N([
+  'ifa', 'iron', 'aayaran', 'ayran', 'ayron', 'aayron', 'goli', 'goliyan', 'goliya', 'tablet', 'tablets',
+  'आयरन', 'आईएफए', 'आई एफ ए', 'गोली', 'गोलियां', 'गोलिया',
+])
+export const IFA_PHRASES: Array<[IfaStatus, string[]]> = [
+  [
+    'not_given',
+    N([
+      'nahi mili', 'nahi mila', 'nahin mili', 'nahi mile', 'nahi di', 'nahi diya', 'nahi di gayi', 'not given', 'never', 'kabhi nahi',
+      'नहीं मिली', 'नहीं मिला', 'नहीं मिले', 'नहीं दी', 'नहीं दिया',
+    ]),
+  ],
+  [
+    'finished',
+    N([
+      'khatam', 'khatm', 'khalas', 'finished', 'over', 'khaali', 'khali', 'ended', 'nahi bachi', 'nahi hai', 'nahin hai', 'nahi', 'nahin', 'no',
+      'खत्म', 'खतम', 'खलास', 'खाली', 'नहीं बची', 'नहीं है', 'नहीं', 'नही',
+    ]),
+  ],
+  [
+    'has_tablets',
+    N([
+      'hai', 'hain', 'mil gayi', 'mil gaya', 'mil gai', 'de di', 'de diya', 'diya', 'di', 'available', 'have', 'got', 'mili',
+      'है', 'हैं', 'मिल गई', 'मिल गयी', 'मिल गया', 'दी', 'दे दी', 'दे दिया', 'मिली', 'haan', 'हां', 'हाँ', 'yes',
+    ]),
+  ],
+]
+
+export const SYMPTOM_PHRASES: Array<[Symptom, string[]]> = [
+  [
+    'looks_anaemic',
+    N([
+      'khoon ki kami', 'khoon kam', 'khoon ki kam', 'kamzori', 'kamjori', 'kamzor', 'pale', 'paleness', 'peeli', 'anaemic', 'anemic', 'anaemia', 'anemia',
+      'खून की कमी', 'खून कम', 'कमजोरी', 'कमजोर', 'पीली', 'एनीमिया',
+    ]),
+  ],
+  [
+    'bleeding',
+    N([
+      'khoon aa*', 'khoon gir*', 'khoon beh*', 'khoon bah*', 'khoon nikal*', 'bleeding', 'spotting', 'blood loss',
+      'खून आ*', 'खून गिर*', 'खून बह*', 'खून निकल*', 'रक्तस्राव',
+    ]),
+  ],
+  ['swelling', N(['sujan', 'soojan', 'sujn', 'sooj*', 'swelling', 'swollen', 'सूजन', 'सूज*'])],
+  [
+    'severe_headache',
+    N([
+      'sir dard tez', 'sar dard tez', 'tez sir dard', 'tez sar dard', 'bahut sir dard', 'bahut sar dard', 'sirdard tez', 'tez sirdard',
+      'sir mein tez dard', 'severe headache', 'headache severe', 'bahut tez sir dard',
+      'सिर दर्द तेज', 'सिरदर्द तेज', 'तेज सिर दर्द', 'तेज सिरदर्द', 'बहुत सिर दर्द', 'बहुत सिरदर्द',
+    ]),
+  ],
+  ['blurred_vision', N(['dhundhla', 'dhundhla*', 'dhundh', 'blurred vision', 'blurry', 'blurred', 'kam dikhai', 'धुंधला*', 'धुंधलापन', 'कम दिखाई'])],
+  ['convulsions', N(['daura', 'daure', 'jhatke', 'jhatka', 'fits', 'convulsion', 'convulsions', 'seizure', 'दौरा', 'दौरे', 'झटके', 'मिर्गी'])],
+  ['fever', N(['bukhar', 'fever', 'बुखार'])],
+  [
+    'reduced_fetal_movement',
+    N([
+      'bachcha kam hil*', 'bachche ki hilne', 'baby not moving', 'kam hil raha', 'hilna kam', 'movement kam', 'reduced movement',
+      'reduced fetal movement', 'no movement', 'hilta nahi', 'bachcha nahi hil*', 'bachcha hil nahi', 'halchal kam', 'harkat kam',
+      'बच्चा कम हिल*', 'बच्चा नहीं हिल*', 'हलचल कम', 'हरकत कम', 'हिलता नहीं',
+    ]),
+  ],
+  [
+    'none',
+    N([
+      'koi dikkat nahi', 'koi taklif nahi', 'koi problem nahi', 'koi pareshani nahi', 'no complaints', 'no symptoms', 'sab theek', 'none',
+      'कोई दिक्कत नहीं', 'कोई तकलीफ नहीं', 'कोई परेशानी नहीं', 'सब ठीक',
+    ]),
+  ],
+]
+
+/** Words that end a spoken name. */
+export const NAME_STOP_WORDS = new Set(
+  N([
+    'ki', 'ka', 'ke', 'ko', 'ne', 'se', 'mein', 'me', 'hai', 'hain', 'hui', 'hua', 'bp', 'tt', 'ifa', 'iron', 'hb', 'ward', 'vard', 'month', 'mahina', 'mahine',
+    'weight', 'wajan', 'vajan', 'note', 'notes',
+    'की', 'का', 'के', 'को', 'ने', 'से', 'में', 'है', 'हैं', 'बीपी', 'टीटी', 'आयरन', 'वार्ड', 'महीना', 'महीने', 'वजन', 'नोट',
+  ]),
+)
+
+/** Leading words that are not part of a name. */
+export const NAME_FILLERS = new Set(
+  N([
+    'namaste', 'namaskar', 'hello', 'hi', 'aaj', 'maine', 'main', 'mai', 'visit', 'jaanch', 'naam', 'mera', 'name', 'woman', 'mahila', 'the', 'is',
+    'नमस्ते', 'नमस्कार', 'आज', 'मैंने', 'मैं', 'नाम', 'मेरा', 'महिला', 'जाँच', 'जांच',
+  ]),
+)
+
+/** Trailing words dropped from a name. */
+export const NAME_SUFFIX_FILLERS = new Set(N(['ji', 'jee', 'जी']))

@@ -1,0 +1,22 @@
+[
+  { "id": "b01", "name": "Sunita Devi", "nameHi": "सुनीता देवी", "husband": "Ramesh Yadav", "husbandHi": "रमेश यादव", "ward": 4, "age": 24, "lmpMonth": "2026-04" },
+  { "id": "b02", "name": "Sunita Kumari", "nameHi": "सुनीता कुमारी", "husband": "Dinesh Paswan", "husbandHi": "दिनेश पासवान", "ward": 2, "age": 22, "lmpMonth": "2026-06" },
+  { "id": "b03", "name": "Geeta Devi", "nameHi": "गीता देवी", "husband": "Mukesh Ram", "husbandHi": "मुकेश राम", "ward": 1, "age": 27, "lmpMonth": "2026-05" },
+  { "id": "b04", "name": "Rekha Kumari", "nameHi": "रेखा कुमारी", "husband": "Sanjay Singh", "husbandHi": "संजय सिंह", "ward": 3, "age": 21, "lmpMonth": "2026-07" },
+  { "id": "b05", "name": "Meena Devi", "nameHi": "मीना देवी", "husband": "Raju Mahto", "husbandHi": "राजू महतो", "ward": 5, "age": 29, "lmpMonth": "2026-03" },
+  { "id": "b06", "name": "Pooja Kumari", "nameHi": "पूजा कुमारी", "husband": "Ajay Sharma", "husbandHi": "अजय शर्मा", "ward": 6, "age": 20, "lmpMonth": "2026-08" },
+  { "id": "b07", "name": "Kavita Devi", "nameHi": "कविता देवी", "husband": "Bablu Yadav", "husbandHi": "बबलू यादव", "ward": 4, "age": 26, "lmpMonth": "2026-06" },
+  { "id": "b08", "name": "Anita Devi", "nameHi": "अनीता देवी", "husband": "Suresh Paswan", "husbandHi": "सुरेश पासवान", "ward": 1, "age": 31, "lmpMonth": "2026-05" },
+  { "id": "b09", "name": "Rani Devi", "nameHi": "रानी देवी", "husband": "Vinod Kumar", "husbandHi": "विनोद कुमार", "ward": 2, "age": 25, "lmpMonth": "2026-09" },
+  { "id": "b10", "name": "Savita Kumari", "nameHi": "सविता कुमारी", "husband": "Pappu Ram", "husbandHi": "पप्पू राम", "ward": 3, "age": 23, "lmpMonth": "2026-07" },
+  { "id": "b11", "name": "Lakshmi Devi", "nameHi": "लक्ष्मी देवी", "husband": "Birju Mahto", "husbandHi": "बिरजू महतो", "ward": 5, "age": 28, "lmpMonth": "2026-04" },
+  { "id": "b12", "name": "Mamta Devi", "nameHi": "ममता देवी", "husband": "Rakesh Yadav", "husbandHi": "राकेश यादव", "ward": 6, "age": 30, "lmpMonth": "2026-08" },
+  { "id": "b13", "name": "Poonam Kumari", "nameHi": "पूनम कुमारी", "husband": "Amit Singh", "husbandHi": "अमित सिंह", "ward": 1, "age": 19, "lmpMonth": "2026-06" },
+  { "id": "b14", "name": "Shanti Devi", "nameHi": "शांति देवी", "husband": "Hariom Ram", "husbandHi": "हरिओम राम", "ward": 2, "age": 32, "lmpMonth": "2026-03" },
+  { "id": "b15", "name": "Radha Devi", "nameHi": "राधा देवी", "husband": "Naresh Paswan", "husbandHi": "नरेश पासवान", "ward": 3, "age": 24, "lmpMonth": "2026-07" },
+  { "id": "b16", "name": "Sarita Devi", "nameHi": "सरिता देवी", "husband": "Manoj Yadav", "husbandHi": "मनोज यादव", "ward": 5, "age": 26, "lmpMonth": "2026-05" },
+  { "id": "b17", "name": "Nirmala Devi", "nameHi": "निर्मला देवी", "husband": "Jitendra Mahto", "husbandHi": "जितेंद्र महतो", "ward": 4, "age": 33, "lmpMonth": "2026-09" },
+  { "id": "b18", "name": "Rupa Kumari", "nameHi": "रूपा कुमारी", "husband": "Vikash Kumar", "husbandHi": "विकास कुमार", "ward": 6, "age": 22, "lmpMonth": "2026-08" },
+  { "id": "b19", "name": "Kiran Devi", "nameHi": "किरण देवी", "husband": "Dilip Ram", "husbandHi": "दिलीप राम", "ward": 1, "age": 27, "lmpMonth": "2026-04" },
+  { "id": "b20", "name": "Jyoti Kumari", "nameHi": "ज्योति कुमारी", "husband": "Pankaj Singh", "husbandHi": "पंकज सिंह", "ward": 2, "age": 21, "lmpMonth": "2026-07" }
+]

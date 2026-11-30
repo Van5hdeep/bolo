@@ -1,0 +1,372 @@
+# Bolo Register: build plan (Round 2 prototype)
+
+> **LATEST PLAN: Plan 2**
+>
+> Rules for whoever executes this file:
+> 1. When asked to "execute the latest plan", run **only** the plan named on the line above. Do not start the next one.
+> 2. When it is done and its "Done when" checks pass, mark it `DONE` in the status table, move the **LATEST PLAN** line to the next plan, commit, and push to `origin main`.
+> 3. If a plan cannot finish, mark it `PARTIAL`, write what is left under that plan, and leave the pointer where it is.
+> 4. Never commit API keys. The repo must install and run with no keys at all.
+> 5. Read sections 1 to 9 once before the first plan. They are the spec. Sections 10 onward are the plans.
+
+| Plan | What it delivers | Status | Est. time |
+|---|---|---|---|
+| Plan 1 | Project setup, UI, visit form, conversation engine, typed input, tests | DONE | 2 h |
+| Plan 2 | Voice in and out (browser speech), noise handling, read-back and confirm | TODO | 1.5 h |
+| Plan 3 | Optional AI upgrade: LLM extraction + Sarvam speech through a server, both key-optional | TODO | 1.5 h |
+| Plan 4 | Saved visits screen, polish, Vercel deploy (live link), README | TODO | 1 h |
+| Plan 5 | Submission pack: demo video script and pitch deck PDF | TODO | 1 h |
+
+Cut line if time runs short: Plans 1, 2, 4 and 5 are required. Plan 3 is the upgrade and can be skipped; the app still works on the built-in parser.
+
+---
+
+## 1. Hackathon context
+
+- Round 2 brief: "The main task in your product is done by speaking." Something people do today by typing, tapping or filling forms must work by voice. Pick one theme. We pick **Healthcare access** and extend our Round 1 idea.
+- Submit once, by **30 Nov 2026, 11:59 pm IST**:
+  1. Code on GitHub: public, and it must start without any secret keys.
+  2. YouTube demo: public or unlisted, up to 3 minutes, showing the product working.
+  3. Pitch deck PDF: the problem, the users, what it depends on, the launch plan.
+  4. Live link: optional, small bonus if it works.
+- Build hands-free with Wispr Flow where possible (dictate prompts to the coding agent).
+- Repo: `https://github.com/Van5hdeep/bolo`, local path `C:\Vanshdeep\pers\bolo\bolo`, branch `main`.
+
+## 2. What the prototype is (and is not)
+
+One feature, working end to end: **an ASHA worker records an antenatal care (ANC) home visit by talking.**
+
+She opens a new visit. The screen shows the visit form with empty fields. She speaks in Hindi, English or a mix. The app fills every field it heard, asks a short spoken question for each required field still empty, flags danger signs, reads the whole entry back, and saves it only after she says yes.
+
+In scope:
+- One visit type: ANC.
+- Hindi (default) and English replies; input can mix both.
+- Matching the spoken name to a seeded list of women.
+- Danger-sign rules and a referral flag.
+- Read-back and confirm, spoken corrections.
+- A list of saved visits stored on the phone.
+
+Out of scope (say so in the deck as "next"):
+- Login, real government system integration, newborn and immunisation visits, month-end report PDF, full offline speech, other languages beyond Hindi and English.
+
+## 3. Users and UI principles
+
+- User: ASHA worker, low-cost Android phone, Chrome, patchy network, limited typing in Devanagari, prefers listening to reading.
+- One screen does the job. Big mic button at the bottom, conversation above it, form card at the top.
+- Large type (body 18px min, numbers 24px), high contrast, icons next to labels, minimal text.
+- Every spoken reply also shows on screen as text.
+- Works at 360px wide. No horizontal scroll.
+- Colours: filled field = green tick, missing required field = amber dot, danger = red banner.
+- A small "type instead" text box for judges or a noisy room (keeps the demo safe), hidden behind a keyboard icon.
+
+Screen layout (mobile, top to bottom):
+
+```
++----------------------------------+
+| Bolo Register        [हिं | EN]   |  header + language toggle
++----------------------------------+
+| Sunita Devi · Ward 4     [change]|  beneficiary chip
+| Month      7      ✓              |
+| BP         130/90 ✓   ⚠ high     |  form card (fields fill live)
+| Hb         —      • needed       |
+| TT doses   2      ✓              |
+| IFA        finished ✓            |
+| Symptoms   looks anaemic ✓       |
++----------------------------------+
+| ⚠ BP high: refer to PHC today    |  danger banner (only if a rule fires)
++----------------------------------+
+|  app: Hb ki jaanch hui? ...      |  conversation (scrolls)
+|  her: nahi hui                   |
++----------------------------------+
+|        (  🎤  hold to speak )     |  big mic button + ⌨ type icon
++----------------------------------+
+```
+
+Second screen: "Saved visits" list (name, date, month, BP, referral badge). Reached from a header icon.
+
+## 4. Tech stack and repo layout
+
+- Vite + React + TypeScript. Plain CSS (one `styles.css` with CSS variables). No UI library.
+- Vitest for unit tests.
+- Storage: `localStorage` (wrapped in try/catch) for saved visits.
+- Speech in: browser Web Speech API (`webkitSpeechRecognition`, `lang: hi-IN`) by default; Sarvam STT through the server when a key is set (Plan 3).
+- Speech out: browser `speechSynthesis` with a `hi-IN` voice; fall back to text-only if no voice exists.
+- Server (Plan 3 only): Vercel serverless functions in `/api`, which hold keys. The client never sees a key.
+- Deploy: Vercel, connected to the GitHub repo.
+
+```
+bolo/
+  planning.md
+  README.md
+  .env.example            # SARVAM_API_KEY=, LLM_API_KEY=, LLM_PROVIDER=   (all optional)
+  .gitignore              # node_modules, dist, .env, .vercel
+  index.html
+  package.json
+  vite.config.ts
+  api/                    # Plan 3
+    extract.ts            # POST transcript -> fields JSON (LLM)
+    stt.ts                # POST audio -> transcript (Sarvam)
+    health.ts             # GET -> which optional services are configured
+  src/
+    main.tsx
+    App.tsx
+    styles.css
+    data/
+      beneficiaries.json  # ~20 fictional women, one village
+      glossary.ts         # Hindi/English/romanized words -> field values
+      numbers.ts          # Hindi number words -> integers
+      prompts.ts          # all reply templates, hi + en
+    domain/
+      types.ts            # Visit, Field, Beneficiary, EngineState
+      schema.ts           # field list, required flags, validators, ranges
+      dangerRules.ts      # pure functions, no LLM
+      matchBeneficiary.ts # fuzzy name + ward match
+    engine/
+      parser.ts           # rule-based transcript -> partial Visit
+      extractor.ts        # chooses parser or /api/extract
+      conversation.ts     # state machine: what to ask next, read-back, confirm
+    voice/
+      stt.ts              # Web Speech adapter + server adapter
+      tts.ts              # speechSynthesis wrapper
+    store/
+      visits.ts           # save/load/list on localStorage
+    components/
+      Header.tsx
+      BeneficiaryChip.tsx
+      VisitForm.tsx
+      DangerBanner.tsx
+      Conversation.tsx
+      MicButton.tsx
+      TypeBox.tsx
+      SavedVisits.tsx
+  tests/
+    parser.test.ts
+    numbers.test.ts
+    dangerRules.test.ts
+    matchBeneficiary.test.ts
+    conversation.test.ts
+```
+
+## 5. Data schema (ANC visit)
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| beneficiaryId | string | yes | from match against `beneficiaries.json` |
+| visitDate | ISO date | auto | today |
+| gestationMonth | int 1 to 9 | yes | "seventh month", "saatwa mahina", "7 mahina" |
+| bpSystolic | int 70 to 220 | yes | |
+| bpDiastolic | int 40 to 140 | yes | "130 by 90", "130/90", "130 over 90", "एक सौ तीस बटा नब्बे" |
+| hbTested | boolean | yes | "not done" is a valid answer |
+| hb | number 3 to 18 g/dL | if tested | |
+| ttDoses | enum 0, 1, 2, booster | yes | "dono" = 2 |
+| ifaStatus | enum has_tablets, finished, not_given | yes | "goli khatam" = finished |
+| weightKg | number 30 to 120 | no | |
+| symptoms | list of enum | no | bleeding, swelling, severe_headache, blurred_vision, convulsions, fever, reduced_fetal_movement, looks_anaemic, none |
+| notes | string | no | anything else she said |
+| referral | { needed: boolean, reasons: string[] } | auto | set by danger rules |
+| source | { field: 'speech' \| 'typed' \| 'llm' \| 'parser', confidence: number } per field | auto | for the read-back logic |
+
+Rules for every extractor (parser or LLM):
+- A field she did not say stays `null`. Never guess a number.
+- Values outside the ranges above are rejected and that field is asked again.
+- New info overwrites old info only for the fields it mentions (this is how corrections work).
+
+## 6. Conversation engine (state machine)
+
+States: `IDLE → LISTENING → PROCESSING → (MATCHING) → ASKING(field) → CONFIRMING → SAVED`
+
+1. **New visit.** Clear form. Say the greeting asking for the woman's name and what happened in the visit.
+2. **Each utterance** goes through `extract(transcript)` and is merged into the form (only non-null fields).
+3. **Matching.** If the name is not matched yet, run `matchBeneficiary(name, ward)`.
+   - One good match (score ≥ 0.8): set it.
+   - Two or more close matches: ask "which one", reading names with ward or husband's name. Accept "first/second" or the name.
+   - No match: ask her to repeat the name. After 2 tries, allow "new woman" and keep the spoken name.
+4. **Danger check** after every merge (section 7). If a rule fires, speak the warning once and show the red banner; set `referral`.
+5. **Next question.** Pick the first required field still empty, in this order: month, BP, Hb, TT, IFA. Ask one short question for that field only. Her answer goes through the same extractor, but with a hint of the field expected, so a bare "120 by 80" or "nahi" fills the right field.
+6. **Read-back** when all required fields are filled. Read every field in one or two sentences, numbers clearly. Ask "Is this correct? Say yes or no."
+7. **Confirm.**
+   - Yes words: haan, ha, ji, sahi, theek, yes, correct, ok → save, say "saved", go back to IDLE.
+   - No + a correction ("nahi, BP 120 by 80 tha") → merge only that field, read back again.
+   - No without a correction → ask "what should I change?"
+8. **Global commands** in any state: "repeat" (say the last line again), "cancel / band karo" (discard visit after confirm), "skip" on optional fields.
+9. Engine is pure TypeScript with no React: `step(state, event) → { state, say: string, ui: patch }`. This makes it testable and lets the same engine run with typed or spoken input.
+
+## 7. Danger rules (plain code, never the LLM)
+
+| Rule | Condition | Reason text |
+|---|---|---|
+| High BP | systolic ≥ 140 OR diastolic ≥ 90 | "BP high" |
+| Very high BP | systolic ≥ 160 OR diastolic ≥ 110 | "BP very high, urgent" |
+| Severe anaemia | hbTested and hb < 7 | "Hb very low" |
+| Anaemia | hbTested and 7 ≤ hb < 11 | info only, no referral |
+| Danger symptom | symptoms include bleeding, convulsions, severe_headache, blurred_vision, reduced_fetal_movement | that symptom |
+
+Any rule except "Anaemia" sets `referral.needed = true` and the warning says to send her to the PHC today. Test sentence 130/90 must fire High BP (diastolic 90).
+
+## 8. Understanding speech: parser, LLM, noise, accents, mixed language
+
+### 8a. Rule-based parser (always available, no keys)
+- Normalise: lowercase, strip punctuation except `/`, convert Devanagari digits to ASCII, transliterate common Devanagari words to a match key (keep a small table, do not try full transliteration).
+- Numbers: digits, plus Hindi number words 0 to 100 in Devanagari and romanized (`numbers.ts`), plus "sau" composition ("ek sau tees" = 130), plus English words.
+- BP: patterns `N by N`, `N/N`, `N over N`, `N bata N`, `N baata N`, `BP N N`.
+- Month: ordinal words (pehla, doosra, teesra, chautha, paanchva, chhatha, saatva, aathva, nauva; first to ninth) or `N mahina/month`.
+- TT: "dono/both/2" near "TT/tika/teeka/injection"; "ek/1/first"; "booster".
+- IFA: "IFA/iron/aayaran/goli" + "khatam/finished/nahi hai" → finished; "hai/de diya/mil gaya" → has_tablets.
+- Hb: "Hb/hemoglobin/khoon" + number (one decimal allowed) → hb; "jaanch nahi/not done/nahi hua" → hbTested false.
+- Symptoms: glossary lists (e.g. khoon ki kami/kamzori/pale → looks_anaemic; khoon aana/bleeding; sujan/swelling; sir dard tez/severe headache; dhundhla/blurred vision; daura/jhatke/fits; bachcha kam hil raha/reduced movement).
+- Name + ward: text before the first comma or before "ward"; `ward N`.
+- Each match records a confidence (exact pattern 0.9, glossary 0.7).
+
+### 8b. LLM extraction (Plan 3, only when `LLM_API_KEY` is set)
+- `/api/extract` receives `{ transcript, expectedField?, language }` and returns the schema JSON using the provider's structured-output / JSON-schema mode.
+- Instructions: fill only fields explicitly said, null otherwise, never invent numbers, keep the woman's name as spoken, list symptoms from the enum only.
+- The client validates the result against ranges in `schema.ts`. On any error or timeout (4 s), fall back to the parser. The parser also runs on every utterance and fills gaps the LLM left.
+- Provider is chosen with `LLM_PROVIDER` (decided in section 11). Look up the provider's current model id in its docs at build time; do not hardcode from memory.
+
+### 8c. Noise
+- Push-to-talk: listen only while the mic button is held (also support tap-to-start, tap-to-stop for accessibility).
+- When recording audio for Sarvam: `getUserMedia({ audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true } })`.
+- Drop empty or very short results (under 2 characters) and say "I didn't hear that, please hold the button and speak again."
+- Low confidence (Web Speech `confidence` < 0.5, or a field from glossary only): ask about that one field instead of restarting the whole visit.
+- BP and Hb: if their confidence < 0.8, confirm that number separately before the full read-back.
+- Show live interim text while she speaks, so she can see it is listening.
+
+### 8d. Accents, dialects and mixed language
+- Recognition language `hi-IN` handles Hindi with English words mixed in. English toggle uses `en-IN`.
+- The parser glossary holds Hindi, romanized Hindi, Bhojpuri/Magahi variants that are easy to add (e.g. saatwa/satwan, khatam/khalas), and English. Glossary is a plain data file so health staff can add words.
+- Names: fuzzy match (normalised Levenshtein + phonetic key that merges common Indian spelling variants: v/w, sh/s, ee/i, aa/a, dropping trailing a/h) against the list; ward breaks ties.
+- Replies come from `prompts.ts` in the language selected in the header; numbers in replies are spoken as digits so TTS reads them clearly.
+
+## 9. What the app says (templates in `prompts.ts`)
+
+Keep every reply short, one thing at a time. Hindi shown; English versions sit next to them in the same file.
+
+| Key | Hindi |
+|---|---|
+| greet | नमस्ते! किस महिला की जाँच की? नाम, वार्ड और जाँच में क्या मिला, बताइए। |
+| ask.gestationMonth | कौन सा महीना चल रहा है? |
+| ask.bp | BP कितना था? |
+| ask.hb | खून की जाँच (Hb) हुई? हुई तो कितना आया? |
+| ask.tt | TT के कितने टीके लग चुके हैं? |
+| ask.ifa | आयरन की गोलियाँ हैं या खत्म हो गईं? |
+| ask.whichWoman | इस नाम की दो महिलाएँ हैं: {a} या {b}? |
+| notHeard | ठीक से सुनाई नहीं दिया। बटन दबाकर फिर से बोलिए। |
+| recheckNumber | {field} {value} सुना। सही है? |
+| danger | {reason}। आज ही PHC भेजिए। रेफ़रल लिख लिया है। |
+| readback | मैंने लिखा: {summary}। सही है? हाँ या ना बोलिए। |
+| askChange | क्या बदलना है? |
+| saved | सेव हो गया। अगली जाँच के लिए माइक दबाइए। |
+
+---
+
+## 10. Plans
+
+### Plan 1: Setup, UI, form, engine with typed input (status: DONE)
+
+Goal: the full conversation works with typed text, with no voice yet. This is the core and must be solid.
+
+Steps:
+1. Scaffold Vite React TS in the repo root (`npm create vite@latest . -- --template react-ts`), keep `planning.md`. Add Vitest. Add `.gitignore`, `.env.example` (all keys optional, empty).
+2. Write `domain/types.ts`, `domain/schema.ts` exactly as section 5.
+3. Write `data/beneficiaries.json`: 20 fictional women in one village, wards 1 to 6, each with id, name, husband's name, ward, age, LMP month. Include two similar names on purpose (e.g. Sunita Devi in ward 4 and Sunita Kumari in ward 2) to demo the "which one" question.
+4. Write `data/numbers.ts`, `data/glossary.ts`, `data/prompts.ts` (section 8a and 9, Hindi + English).
+5. Write `engine/parser.ts`, `domain/dangerRules.ts`, `domain/matchBeneficiary.ts`.
+6. Write `engine/conversation.ts` as the pure state machine in section 6, and `engine/extractor.ts` that calls the parser only (LLM hook left as a stub for Plan 3).
+7. Build the UI components in section 4 using the layout in section 3. Input for now is `TypeBox` (always visible in this plan). Spoken replies are shown as text bubbles only.
+8. Store saved visits with `store/visits.ts`.
+9. Tests (Vitest):
+   - numbers: "ek sau tees" = 130, "नब्बे" = 90, "130" = 130.
+   - parser on the test sentence (romanized and Devanagari versions) gives month 7, BP 130/90, TT 2, IFA finished, symptom looks_anaemic, name Sunita Devi, ward 4, Hb null.
+   - danger: 130/90 fires High BP; 120/80 fires nothing; Hb 6.5 fires severe anaemia.
+   - match: "sunita devi ward 4" picks the ward 4 Sunita; "sunita" alone returns two candidates.
+   - conversation: test sentence → asks Hb → "nahi hui" → read-back → "nahi, BP 120 by 80" → read-back shows 120/80 and danger cleared → "haan" → saved.
+10. `npm run build` and `npm test` pass. Commit "Plan 1: core visit flow with typed input" and push.
+
+Test sentence (romanized): `Sunita Devi, ward 4, saatwa mahina, BP 130 by 90, TT dono lag gaye, IFA ki goli khatam, khoon ki kami lag rahi hai`
+Test sentence (Devanagari): `सुनीता देवी, वार्ड 4, सातवां महीना, बीपी 130 बाई 90, टीटी दोनों लग गए, आयरन की गोली खत्म, खून की कमी लग रही है`
+
+Done when: typing the test sentence then answering the questions completes and saves a visit in the browser, all tests pass, code is pushed.
+
+### Plan 2: Voice in and out (status: TODO)
+
+Goal: the same flow works by speaking on Chrome (desktop and Android).
+
+Steps:
+1. `voice/stt.ts`: Web Speech adapter with `lang` from the header toggle (`hi-IN` / `en-IN`), `interimResults: true`, `maxAlternatives: 3`, returns `{ text, confidence, alternatives }`. Pick the alternative the parser extracts the most fields from.
+2. `MicButton.tsx`: hold to talk (pointer down/up), tap mode fallback, pulsing ring while listening, shows interim text. Disabled while the app is speaking, so it does not hear itself.
+3. `voice/tts.ts`: `speechSynthesis` with the best `hi-IN` voice (or `en-IN`), rate 0.95. Queue replies. If no voice exists, show text only and a small notice.
+4. Wire noise handling from section 8c (short result, low confidence, number re-check).
+5. If the browser has no Web Speech support (Firefox, some iOS), show a clear message and keep `TypeBox` working.
+6. Move `TypeBox` behind the keyboard icon.
+7. Manual test on a phone: Chrome on Android over the local network (`npm run dev -- --host`) or after deploy. Record in this file which phrases worked and which failed, and add failing words to the glossary.
+8. Commit "Plan 2: voice input and spoken replies" and push.
+
+Done when: speaking the test sentence on Chrome fills the form, the app speaks its questions and read-back, "haan" saves the visit.
+
+### Plan 3: Optional AI upgrade through a server (status: TODO)
+
+Goal: better understanding of free speech and dialects when keys exist; identical behaviour when they do not.
+
+Steps:
+1. Add `api/health.ts` returning `{ llm: boolean, sarvam: boolean }` from env vars. Client reads it at start and shows a small "AI on / basic mode" label.
+2. `api/extract.ts`: LLM call per section 8b with JSON schema output, 4 s timeout. Merge rule: LLM values first, then parser fills remaining nulls; client validates ranges.
+3. `api/stt.ts`: accepts a short webm/wav clip, calls Sarvam speech-to-text (model `saaras:v3`, language Hindi, code-mixed), returns the transcript. Client records with `MediaRecorder` and the noise constraints in 8c when `sarvam: true`; otherwise uses Web Speech.
+4. Never expose keys to the client. Check that `npm run dev` with no `.env` still works fully in basic mode.
+5. Local dev for `/api`: use `vercel dev`, or a tiny Vite proxy to a Node handler. Pick whichever runs first try.
+6. Commit "Plan 3: optional LLM extraction and Sarvam speech" and push.
+
+Done when: with keys, a messy sentence (wrong order, filler words, dialect words) fills correctly; without keys, everything from Plans 1 and 2 still works.
+
+### Plan 4: Saved visits, polish, deploy, README (status: TODO)
+
+Steps:
+1. `SavedVisits.tsx`: list with name, date, month, BP, Hb, referral badge; tap opens a read-only card; "clear demo data" button.
+2. Polish: loading and error states, focus states, 360px check, colours from section 3, favicon, page title "Bolo Register".
+3. Deploy on Vercel from the GitHub repo. Add keys (if any) as Vercel env vars, never in the repo. Confirm the live link works on an Android phone.
+4. README: one-paragraph problem, screenshot or GIF, how to run (`npm install`, `npm run dev`), optional keys table, how voice works, danger rules, tests, live link, "built hands-free with Wispr Flow".
+5. Commit "Plan 4: saved visits, polish, deploy" and push. Make sure the repo is public.
+
+Done when: live link works on a phone, repo is public, fresh clone runs with `npm install && npm run dev` and no `.env`.
+
+### Plan 5: Submission pack (status: TODO)
+
+Steps:
+1. `submission/demo-script.md`: a timed 3-minute script.
+   - 0:00 to 0:20: the problem in one line (ASHAs record each visit twice; 10 lakh workers).
+   - 0:20 to 2:15: live phone screen recording: new visit, speak the test sentence, form fills, BP warning, Hb question answered by voice, read-back, correction by voice, "haan", saved list.
+   - 2:15 to 2:40: mixed-language and noisy-room moment (TV in background).
+   - 2:40 to 3:00: what is next and the live link.
+2. `submission/deck.md` in Marp format, exported with `npx @marp-team/marp-cli submission/deck.md --pdf`. Slides: title; problem (double entry, Bihar uploads gap, lost incentives); users (ASHAs, ANMs, pregnant women); demo screenshots; how it works (speech → extraction → rules → read-back); noise, accents, mixed language; what it depends on (speech service, Chrome, state acceptance of records, phone + data); launch plan (pilot: 50 ASHAs, one block, 3 months; targets: 90% same-day entries, 95% field match on ANM spot checks, half the time on records; then district, then state API integration); risks; team.
+3. Commit "Plan 5: submission pack" and push.
+4. Hand-off checklist for the human: record the video, upload to YouTube (unlisted), export the deck PDF, submit GitHub link + YouTube link + PDF + live link once, before 11:59 pm.
+
+Done when: script and deck PDF exist in `submission/`, pushed.
+
+---
+
+## 11. Decisions needed from the owner (fill in before Plan 3)
+
+| Question | Answer |
+|---|---|
+| LLM provider and key available (Gemini, Claude, OpenAI, or none) | _pending_ |
+| Sarvam API key (signup gives ₹100 free credit) or browser speech only | _pending_ |
+| Vercel account linked to GitHub for the live link | _pending_ |
+| Second reply language besides Hindi (English assumed) | _pending_ |
+| Team member names for the deck | _pending_ |
+
+## 12. Risks and fallbacks
+
+| Risk | Fallback |
+|---|---|
+| Web Speech `hi-IN` weak on dialect words | Glossary additions in Plan 2 step 7; Sarvam in Plan 3; TypeBox for the demo |
+| No Hindi TTS voice on a device | Text bubbles always shown; English voice fallback |
+| LLM slow or down during demo | 4 s timeout, parser fallback, works in basic mode |
+| Running out of time | Skip Plan 3; Plans 1, 2, 4, 5 are enough to submit |
+| Keys leaked to GitHub | `.env` in `.gitignore`, keys only in Vercel env vars, check `git status` before each push |
+
+## 13. Change log
+
+- 30 Nov: plan written. Latest plan set to Plan 1.
+- 30 Nov: Plan 1 done (82 unit tests pass, `npm run build` passes, test sentence checked by hand in the browser at 360px). Latest plan set to Plan 2.
+  - Notes for Plan 2: `MicButton` is a disabled placeholder; `App.tsx` passes `channel: 'typed'` to the engine, switch to `'speech'` and pass `speechConfidence` when voice lands. The engine already re-confirms BP/Hb when `confidence x speechConfidence` is under 0.8 and re-asks other fields under 0.5. `extractor.ts` is the hook point for Plan 3.
+  - Vite 8 / Vitest 5 / React 19 are in use; the build script is `tsc --noEmit && vite build`.
