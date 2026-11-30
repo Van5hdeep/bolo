@@ -33,7 +33,8 @@ interface Props {
   onSend: (text: string) => void
   onStart: () => void
   onStop: () => void
-  onTapMode: () => void
+  /** she let go almost at once: tell her to hold the button while she speaks */
+  onTooShort: () => void
 }
 
 const STATUS_KEY = {
@@ -132,7 +133,7 @@ export function ChatPanel(p: Props) {
             blocked={p.blocked}
             onStart={p.onStart}
             onStop={p.onStop}
-            onTapMode={p.onTapMode}
+            onTooShort={p.onTooShort}
           />
           <button className="btn quiet" onClick={p.onSound} aria-pressed={p.soundOn}>
             {t(lang, 'ui.sound')}: {t(lang, p.soundOn ? 'ui.on' : 'ui.off')}

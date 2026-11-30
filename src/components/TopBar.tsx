@@ -1,6 +1,6 @@
 import { t } from '../data/prompts'
 import type { Lang } from '../domain/types'
-import { LANGUAGES } from '../engine/language'
+import { LanguageMenu } from './LanguageMenu'
 import { Logo } from './Logo'
 
 export type Screen = 'visit' | 'saved' | 'dashboard'
@@ -35,22 +35,7 @@ export function TopBar({ lang, auto, onLang, screen, onScreen, onNewVisit, saved
       </nav>
 
       <div className="topbar-end">
-        <label className="select-wrap">
-          <span className="sr-only">{t(lang, 'ui.language')}</span>
-          <select
-            id="language"
-            className="select"
-            value={auto ? 'auto' : lang}
-            onChange={(e) => (e.target.value === 'auto' ? onLang(lang, true) : onLang(e.target.value as Lang, false))}
-          >
-            <option value="auto">{t(lang, 'ui.langAuto')}</option>
-            {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.native}
-              </option>
-            ))}
-          </select>
-        </label>
+        <LanguageMenu lang={lang} auto={auto} onLang={onLang} />
         <button className="btn primary" onClick={onNewVisit}>
           {t(lang, 'ui.newVisit')}
         </button>

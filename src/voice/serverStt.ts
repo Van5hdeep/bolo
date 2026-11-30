@@ -3,20 +3,20 @@
  * /api/stt (Gnani Prisma), get the text back. Works in any browser that can record
  * audio, with no dependence on Chrome's own speech service (which is what fails with
  * "network" errors). Same interface as the Web Speech adapter in stt.ts.
+ *
+ * Hold to talk: the recording lasts exactly as long as she holds the button. Nothing here
+ * ends it early, so a long answer or a pause in the middle is never cut off. A recording
+ * longer than the speech service accepts is cut at pauses and sent piece by piece.
  */
 import type { Lang } from '../domain/types'
 import { ApiError, serverStt } from './api'
 import type { Recognizer, RecognizerHandlers } from './stt'
-import { recordingToWav } from './wav'
+import { recordingToWavs } from './wav'
 
-/** Loudness (0 to 1) above which we count the microphone as hearing speech. */
-const SPEECH_RMS = 0.015
-/** Below this peak the clip was silence: do not bother the server. */
+/** Below this peak loudness (0 to 1) the clip was silence: do not bother the server. */
 const SILENCE_PEAK = 0.006
-const TAP_SILENCE_MS = 1600
-const TAP_NO_SPEECH_MS = 9000
-/** Gnani accepts clips up to 30 seconds. */
-const MAX_MS = 28000
+/** A safety stop in case the button is somehow never released. */
+const MAX_HOLD_MS = 10 * 60 * 1000
 
 export const canRecord = (): boolean =>
   typeof navigator !== 'undefined' &&
@@ -32,12 +32,10 @@ export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: 
   let meter: AudioContext | null = null
   let timer: ReturnType<typeof setInterval> | undefined
   let chunks: BlobPart[] = []
-  let keepAlive = true
   let stopRequested = false
   let aborted = false
   let finished = false
   let startedAt = 0
-  let lastSpeech = 0
   let peak = 0
 
   const release = () => {
@@ -60,8 +58,17 @@ export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: 
 
   const transcribe = async (clip: Blob) => {
     try {
-      const wav = await recordingToWav(clip)
-      const { text, language } = await serverStt(wav, lang, hints)
+      const wavs = await recordingToWavs(clip)
+      if (wavs.length === 0) return emptyResult()
+      // one piece at a time, in order: the speech service takes a single request at once
+      const texts: string[] = []
+      let language: Lang | null = null
+      for (const wav of wavs) {
+        const part = await serverStt(wav, lang, hints)
+        if (part.text) texts.push(part.text)
+        language ??= part.language
+      }
+      const text = texts.join(' ').replace(/\s+/g, ' ').trim()
       h.onResult({ text, confidence: 0, alternatives: text ? [{ text, confidence: 0 }] : [], language })
     } catch (e) {
       // say what is actually wrong: our server is down, the speech service failed, or it is busy
@@ -84,25 +91,19 @@ export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: 
     void transcribe(clip)
   }
 
-  const tick = (analyser: AnalyserNode, samples: Uint8Array<ArrayBuffer>) => {
+  /** Only measures how loud it was, to tell silence from speech. Never ends the recording. */
+  const measure = (analyser: AnalyserNode, samples: Uint8Array<ArrayBuffer>) => {
     analyser.getByteTimeDomainData(samples)
     let sum = 0
     for (const v of samples) sum += ((v - 128) / 128) ** 2
-    const rms = Math.sqrt(sum / samples.length)
-    const now = Date.now()
-    peak = Math.max(peak, rms)
-    if (rms > SPEECH_RMS) lastSpeech = now
-    const spoke = lastSpeech > 0
-    if (!keepAlive && spoke && now - lastSpeech > TAP_SILENCE_MS) api.stop()
-    else if (!keepAlive && !spoke && now - startedAt > TAP_NO_SPEECH_MS) api.stop()
-    else if (now - startedAt > MAX_MS) api.stop()
+    peak = Math.max(peak, Math.sqrt(sum / samples.length))
+    if (Date.now() - startedAt > MAX_HOLD_MS) api.stop()
   }
 
   const api: Recognizer = {
     start() {
       chunks = []
       peak = 0
-      lastSpeech = 0
       stopRequested = false
       aborted = false
       finished = false
@@ -136,7 +137,7 @@ export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: 
           meter.createMediaStreamSource(s).connect(analyser)
           const samples = new Uint8Array(analyser.fftSize)
           startedAt = Date.now()
-          timer = setInterval(() => tick(analyser, samples), 100)
+          timer = setInterval(() => measure(analyser, samples), 100)
           h.onInterim('')
         })
         .catch((e: unknown) => {
@@ -155,9 +156,6 @@ export function createServerRecognizer(lang: Lang | 'auto', hints: string[], h: 
       stopRequested = true
       if (recorder && recorder.state !== 'inactive') recorder.stop()
       else done()
-    },
-    setKeepAlive(keep: boolean) {
-      keepAlive = keep
     },
   }
   return api

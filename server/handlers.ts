@@ -26,7 +26,7 @@ export interface ApiResponse {
 }
 
 export const MAX_AUDIO_BYTES = 2_000_000
-export const MAX_TEXT_CHARS = 700
+export const MAX_TEXT_CHARS = 4000
 
 const json = (status: number, data: unknown): ApiResponse => ({
   status,

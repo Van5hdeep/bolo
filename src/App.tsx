@@ -15,6 +15,7 @@ import { extractContext, initialState, step } from './engine/conversation'
 import { extract } from './engine/extractor'
 import { hasServerVoice } from './engine/language'
 import { changedFields, quickReplies } from './engine/quickReplies'
+import { rememberLanguage, savedLanguage } from './store/language'
 import { listVisits, saveVisit, submitVisits } from './store/visits'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
@@ -53,10 +54,13 @@ export default function App() {
   const stats = useMemo(() => computeStats(saved), [saved])
 
   const first = useRef<StepResult | null>(null)
-  if (!first.current) first.current = step(initialState('hi', true), { type: 'NEW_VISIT' }, [])
+  if (!first.current) {
+    const start = savedLanguage()
+    first.current = step(initialState(start.lang, start.auto), { type: 'NEW_VISIT' }, [])
+  }
 
   const [engine, setEngine] = useState<EngineState>(first.current.state)
-  const [messages, setMessages] = useState<Message[]>([{ id: 1, who: 'app', text: first.current.say, at: clock('hi') }])
+  const [messages, setMessages] = useState<Message[]>([{ id: 1, who: 'app', text: first.current.say, at: clock(first.current.state.lang) }])
   const [stamps, setStamps] = useState<Record<string, number>>({})
   const [screen, setScreen] = useState<Screen>('visit')
   const [tab, setTab] = useState<'chat' | 'record'>('chat')
@@ -237,7 +241,7 @@ export default function App() {
     rec.start()
   }
   const stopListening = () => recRef.current?.stop()
-  const tapMode = () => recRef.current?.setKeepAlive(false)
+  const tooShort = () => setNotice(t(engineRef.current.lang, 'ui.holdHint'))
 
   // ---- actions
   const newVisit = () => {
@@ -255,6 +259,7 @@ export default function App() {
   }
 
   const changeLang = (lang: Lang, auto: boolean) => {
+    rememberLanguage({ lang, auto })
     recRef.current?.abort()
     speaker.cancel()
     commit(step(engineRef.current, { type: 'SET_LANG', lang, auto }, registerRef.current))
@@ -361,7 +366,7 @@ export default function App() {
             onSend={(text) => void submit(text)}
             onStart={startListening}
             onStop={stopListening}
-            onTapMode={tapMode}
+            onTooShort={tooShort}
           />
           <RecordPanel
             visit={engine.visit}

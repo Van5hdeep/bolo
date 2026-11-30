@@ -41,7 +41,7 @@ import { hasAny, noCommas, normalizeText } from './text'
 
 // ---------------------------------------------------------------- state helpers
 
-export function initialState(lang: Lang = 'hi', langAuto = true): EngineState {
+export function initialState(lang: Lang = 'en', langAuto = true): EngineState {
   return {
     phase: 'IDLE',
     lang,

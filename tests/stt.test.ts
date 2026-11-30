@@ -165,28 +165,6 @@ describe('createRecognizer (fake browser)', () => {
     expect(results[0].text).toBe('sunita devi ward 4 saatwa mahina')
   })
 
-  it('ends at the first pause in tap mode', () => {
-    const { rec, results } = setup()
-    rec.start()
-    rec.setKeepAlive(false)
-    const s = FakeRecognition.instances[0]
-    s.say([[true, [['bp 120 by 80', 0.9]]]])
-    s.onend?.()
-    expect(FakeRecognition.instances).toHaveLength(1)
-    expect(results[0].text).toBe('bp 120 by 80')
-  })
-
-  it('delivers an empty result when nothing was heard (tap mode, no-speech)', () => {
-    const { rec, results, errors } = setup()
-    rec.start()
-    rec.setKeepAlive(false)
-    const s = FakeRecognition.instances[0]
-    s.onerror?.({ error: 'no-speech' })
-    s.onend?.()
-    expect(errors).toEqual([])
-    expect(results).toEqual([{ text: '', confidence: 0, alternatives: [] }])
-  })
-
   it('while held in silence it keeps listening, then delivers empty on release', () => {
     const { rec, results } = setup()
     rec.start()
@@ -222,10 +200,9 @@ describe('createRecognizer (fake browser)', () => {
   it('uses interim text when the browser ends without finalising', () => {
     const { rec, results } = setup()
     rec.start()
-    rec.setKeepAlive(false)
     const s = FakeRecognition.instances[0]
     s.say([[false, [['tt dono', 0]]]])
-    s.onend?.()
+    rec.stop()
     expect(results[0].text).toBe('tt dono')
   })
 })

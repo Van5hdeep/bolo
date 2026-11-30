@@ -40,12 +40,6 @@ export interface Recognizer {
   stop(): void
   /** stop and throw away what was heard */
   abort(): void
-  /**
-   * While true (hold-to-talk), a pause in speech does not end the press: the browser
-   * session is restarted and the text is accumulated. Set false for tap mode so a
-   * pause ends it.
-   */
-  setKeepAlive(keep: boolean): void
 }
 
 interface SRAlternative {
@@ -120,7 +114,6 @@ export function createRecognizer(lang: Lang, h: RecognizerHandlers): Recognizer 
   let rec: SRInstance | null = null
   let finals: Alternative[][] = []
   let interim = ''
-  let keepAlive = true
   let wantListening = false
   let aborted = false
   let stopped = false // stop() or abort() was called
@@ -174,7 +167,8 @@ export function createRecognizer(lang: Lang, h: RecognizerHandlers): Recognizer 
     r.onend = () => {
       finals = [...finals, ...sessionFinals]
       sessionFinals = []
-      if (wantListening && keepAlive && !stopped && !errored) {
+      // hold to talk: a pause does not end the press, so the browser session is restarted and the text accumulated
+      if (wantListening && !stopped && !errored) {
         try {
           open()
           return
@@ -223,9 +217,6 @@ export function createRecognizer(lang: Lang, h: RecognizerHandlers): Recognizer 
       } catch {
         finish()
       }
-    },
-    setKeepAlive(keep: boolean) {
-      keepAlive = keep
     },
   }
 }
