@@ -4,7 +4,7 @@ const path = require("path");
 const pptxgen = require("pptxgenjs");
 const { applyTheme } = require("./apply_theme.js");
 
-const HACKATHON = ""; // e.g. "Submission for <hackathon name>"
+const HACKATHON = "India Runs on Voice · Scaler × Wispr Flow · Round 2"; // e.g. "Submission for <hackathon name>"
 const LIVE_LINK = ""; // e.g. "bolo.vercel.app"
 const REPO = "github.com/Van5hdeep/bolo";
 const OUT = path.join(__dirname, "..", "Bolo-Register-Pitch-Deck.pptx");
@@ -231,8 +231,8 @@ function title(slide, text) {
   const s = pres.addSlide({ masterName: "CONTENT" });
   title(s, "Launch plan: reach, then grow");
   const phases = [
-    ["PHASE 1", "Pilot", "One block, 50 ASHAs, three months. Reach them through the block health officer and ANMs, with one training at the PHC."],
-    ["PHASE 2", "District", "Pilot ASHAs train their peers. Pilot results go to the district health officer. Add newborn and immunisation visits."],
+    ["PHASE 1", "Pilot", "One block, 50 ASHAs, three months. We would approach the block health officer and ANMs, and run one training at the PHC."],
+    ["PHASE 2", "District", "If the pilot works: pilot ASHAs help train peers, and results go to the district health officer. Then newborn and immunisation visits."],
     ["PHASE 3", "State", "Connect to the state's RCH records so nothing is typed twice. Add languages after native review."],
   ];
   const w = (9 - 0.4) / 3;
@@ -257,7 +257,7 @@ function title(slide, text) {
   });
   const links = [REPO && `Code: ${REPO}`, LIVE_LINK && `Live: ${LIVE_LINK}`].filter(Boolean).join("     ");
   txt(s, links, 4.9, 5.22, 4.0, 0.25, { fontSize: 10, color: C.accent3, align: "right", valign: "middle", objectName: "Links" });
-  s.addNotes("First users: one block through the block health officer and ANMs, trained in one session at the PHC. Growth: pilot ASHAs train peers, results go to the district officer, then state integration.");
+  s.addNotes("First users: we would approach one block through the block health officer and ANMs, and train in one session at the PHC. Growth, if the pilot works: pilot ASHAs help train peers, results go to the district officer, then state integration.");
 }
 
 (async () => {

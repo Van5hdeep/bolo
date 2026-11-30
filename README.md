@@ -147,7 +147,8 @@ text-to-speech) and Google Gemini (understanding).
 
 ## Status and limits
 
-This is a hackathon prototype built around one visit type, the ANC home visit.
+This is a prototype built for India Runs on Voice (Scaler × Wispr Flow), Round 2, around one visit type,
+the ANC home visit.
 
 - Not yet: login, integration with government systems, newborn and immunisation visits, month-end report export.
 - The translations for the ten languages other than Hindi and English are machine-generated. A
