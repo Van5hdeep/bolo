@@ -12,6 +12,9 @@ import { extract } from './engine/extractor'
 import { changedFields, quickReplies } from './engine/quickReplies'
 import { listVisits, saveVisit } from './store/visits'
 import type { SavedVisit } from './store/visits'
+import { fetchHealth } from './voice/api'
+import type { Health } from './voice/api'
+import { canRecord, createServerRecognizer } from './voice/serverStt'
 import { createRecognizer, pickBestAlternative, sttSupported } from './voice/stt'
 import type { Recognizer, SpeechErrorKind } from './voice/stt'
 import { createSpeaker, ttsSupported } from './voice/tts'
@@ -56,7 +59,10 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null)
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null)
   const [soundOn, setSoundOn] = useState(true)
-  const micSupported = useRef(sttSupported()).current
+  // Which server speech services are configured (Gnani). Without them the app uses the browser's own.
+  const [health, setHealth] = useState<Health>({ stt: false, tts: false })
+  const healthRef = useRef(health)
+  const micSupported = (health.stt && canRecord()) || sttSupported()
 
   // Handlers fired by the browser (speech results) must see the latest state, so keep refs.
   const engineRef = useRef(engine)
@@ -65,8 +71,24 @@ export default function App() {
   const busyRef = useRef(false)
   const recRef = useRef<Recognizer | null>(null)
   const speakerRef = useRef<Speaker | null>(null)
-  if (!speakerRef.current) speakerRef.current = createSpeaker(setSpeaking)
+  if (!speakerRef.current) {
+    speakerRef.current = createSpeaker(setSpeaking, {
+      enabled: () => healthRef.current.tts,
+      disable: (why) => {
+        console.warn(`Server voice turned off (${why}); using the browser voice.`)
+        healthRef.current = { ...healthRef.current, tts: false }
+        setHealth(healthRef.current)
+      },
+    })
+  }
   const speaker = speakerRef.current
+
+  useEffect(() => {
+    void fetchHealth().then((h) => {
+      healthRef.current = h
+      setHealth(h)
+    })
+  }, [])
   const nextId = useRef(2)
   const stampCounter = useRef(0)
 
@@ -96,6 +118,7 @@ export default function App() {
   // Tell her once if this device has no voice for the chosen language.
   useEffect(() => {
     const check = () => {
+      if (health.tts) return setVoiceNotice(null)
       if (!ttsSupported()) return setVoiceNotice(t(engine.lang, 'ui.noVoice'))
       if (window.speechSynthesis.getVoices().length === 0) return // voices still loading
       setVoiceNotice(
@@ -106,7 +129,7 @@ export default function App() {
     if (!ttsSupported()) return
     window.speechSynthesis.addEventListener('voiceschanged', check)
     return () => window.speechSynthesis.removeEventListener('voiceschanged', check)
-  }, [engine.lang, speaker])
+  }, [engine.lang, speaker, health.tts])
 
   useEffect(
     () => () => {
@@ -150,21 +173,29 @@ export default function App() {
     speaker.cancel()
     setNotice(null)
     setInterim('')
-    const rec = createRecognizer(engineRef.current.lang, {
+    const handlers = {
       onInterim: setInterim,
-      onResult: (r) => {
+      onResult: (r: Parameters<Parameters<typeof createRecognizer>[1]['onResult']>[0]) => {
         const best = pickBestAlternative(r.alternatives, extractContext(engineRef.current))
         const text = best?.text ?? r.text
         const confidence = best?.confidence ?? r.confidence
         void submit(text, { channel: 'speech', speechConfidence: confidence > 0 ? confidence : undefined })
       },
-      onError: (kind) => setNotice(t(engineRef.current.lang, ERROR_NOTICE[kind])),
+      onError: (kind: SpeechErrorKind) => {
+        setProcessing(false)
+        setNotice(t(engineRef.current.lang, ERROR_NOTICE[kind]))
+      },
       onEnd: () => {
         recRef.current = null
         setListening(false)
         setInterim('')
       },
-    })
+      // the clip is being transcribed on the server: show "Thinking" and keep the mic off
+      onTranscribing: () => setProcessing(true),
+    }
+    // Prefer the server (Gnani) when it is configured: it does not depend on Chrome's own speech service.
+    const lang = engineRef.current.lang
+    const rec = (healthRef.current.stt ? createServerRecognizer(lang, handlers) : null) ?? createRecognizer(lang, handlers)
     if (!rec) return
     recRef.current = rec
     setListening(true)

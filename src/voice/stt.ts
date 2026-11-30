@@ -25,8 +25,10 @@ export interface RecognizerHandlers {
   /** one call per press; text is '' when nothing was heard */
   onResult: (r: SpeechResult) => void
   onError: (kind: SpeechErrorKind) => void
-  /** fires once when listening has fully stopped, after onResult or onError */
+  /** fires once when listening has fully stopped (for the server adapter, before onResult) */
   onEnd: () => void
+  /** server adapter only: the clip is being sent for transcription */
+  onTranscribing?: () => void
 }
 
 export interface Recognizer {
