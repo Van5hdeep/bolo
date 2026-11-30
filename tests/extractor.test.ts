@@ -119,3 +119,17 @@ describe('where a value came from', () => {
     expect((await extract('Sunita Devi ward 4', ctx())).from).toBe('parser')
   })
 })
+
+describe('what each reading caught is added together', () => {
+  it('a symptom only the AI caught is added to the one the parser found', async () => {
+    const fetcher = server({ extract: () => ok({ fields: { symptoms: ['severe_headache', 'swelling'] } }) })
+    const ex = await extract('she has headache and swelling in her feet', ctx(), { llm: true, fetcher })
+    expect(ex.symptoms).toEqual(expect.arrayContaining(['swelling', 'severe_headache']))
+  })
+
+  it('says so when the AI was asked and could not answer', async () => {
+    const ex = await extract('Sunita Devi ward 4, 7 mahina', ctx(), { llm: true, fetcher: server({}) })
+    expect(ex.aiFailed).toBe(true)
+    expect(ex.gestationMonth).toBe(7)
+  })
+})

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { keyterms, resetGnaniState } from '../server/gnani.ts'
 import { MAX_AUDIO_BYTES, MAX_TEXT_CHARS, handleApi } from '../server/handlers.ts'
 import type { ApiRequest } from '../server/handlers.ts'
-import { sanitize } from '../server/gemini.ts'
+import { resetGeminiState, sanitize } from '../server/gemini.ts'
 import type { GeminiEnv } from '../server/gemini.ts'
 
 const KEY = 'test-key-123'
@@ -33,6 +33,7 @@ const sentForm = (call: number) => (fetchMock.mock.calls[call][1] as RequestInit
 let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
   resetGnaniState()
+  resetGeminiState()
   fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -232,7 +233,18 @@ describe('POST /api/extract', () => {
     const r = await handleApi(post('/api/extract', { text: 'ward 3' }), env)
     expect(JSON.parse(bodyOf(r)).fields).toEqual({ ward: 3 })
     expect((fetchMock.mock.calls[0] as [string])[0]).toContain('gemini-3.1-flash-lite')
-    expect((fetchMock.mock.calls[1] as [string])[0]).toContain('gemini-3.8-flash')
+    expect((fetchMock.mock.calls[1] as [string])[0]).toContain('gemini-3.7-flash')
+  })
+
+  it('skips a model that ran out of quota until it may be used again', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{"error":{"details":[{"retryDelay": "600s"}]}}', { status: 429 })).mockResolvedValueOnce(gemini({ ward: 3 }))
+    await handleApi(post('/api/extract', { text: 'ward 3' }), env)
+    fetchMock.mockClear()
+    fetchMock.mockResolvedValueOnce(gemini({ ward: 4 }))
+    const r = await handleApi(post('/api/extract', { text: 'ward 4' }), env)
+    expect(JSON.parse(bodyOf(r)).fields).toEqual({ ward: 4 })
+    // the first model is still cooling down, so the very first call goes to the second
+    expect((fetchMock.mock.calls[0] as [string])[0]).toContain('gemini-3.7-flash')
   })
 
   it('does not try another model for a final error like a bad request', async () => {

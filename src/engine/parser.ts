@@ -22,8 +22,9 @@ import {
   REPEAT_WORDS,
 } from '../data/glossary'
 import { wordsToDigits } from '../data/numbers'
-import { validAge, validBp, validHb, validMobile, validMonth, validWeight } from '../domain/schema'
+import { validAge, validBp, validGravida, validHb, validMobile, validMonth, validPara, validPulse, validWeight } from '../domain/schema'
 import type { Asking, Extracted, Symptom } from '../domain/types'
+import { repairTranscript } from './repair'
 import { N, escapeRe, hasAny, noCommas, normalizeText, windowAround } from './text'
 
 export interface ParseOptions {
@@ -38,6 +39,12 @@ const BP_KEYWORDS = N(['bp', 'b p', 'बीपी', 'बी पी', 'blood pres
 const WEIGHT_UNITS = N(['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'किलो', 'केजी'])
 const WEIGHT_KEYWORDS = N(['weight', 'wajan', 'vajan', 'वजन'])
 const AGE_WORDS = N(['age', 'umra', 'umar', 'aayu', 'उम्र', 'उमर', 'आयु'])
+const PULSE_WORDS = N(['pulse', 'nabz', 'nabj', 'heart rate', 'dhadkan', 'नब्ज', 'नब्ज़', 'धड़कन', 'नाड़ी'])
+const LINK_WORDS = N(['is', 'hai', 'tha', 'was', 'है', 'था'])
+const CAESAREAN_WORDS = N(['caesarean', 'c section', 'csection', 'सिजेरियन', 'सीजेरियन', 'सिज़ेरियन', 'ऑपरेशन से'])
+const NEGATIONS = N(['no', 'not', 'nahi', 'nahin', 'never', 'without', 'none', 'नहीं', 'ना'])
+const PREGNANCY_WORDS = N(['pregnancy', 'pregnancies', 'garbhavastha', 'garbh', 'गर्भावस्था', 'गर्भ'])
+const CHILD_WORDS = N(['child', 'children', 'baby', 'babies', 'bachcha', 'bachche', 'बच्चा', 'बच्चे'])
 const YEAR_WORDS = N(['saal', 'sal', 'years', 'year', 'yrs', 'yr', 'varsh', 'साल', 'वर्ष'])
 const URINE_WORDS = N(['urine', 'peshab', 'mutra', 'पेशाब', 'मूत्र', 'यूरिन'])
 const ALBUMIN_WORDS = N(['albumin', 'protein', 'albumen', 'एल्ब्यूमिन', 'प्रोटीन'])
@@ -127,7 +134,7 @@ function extractName(text: string): string | null {
 
 export function parse(input: string, opts: ParseOptions = {}): Extracted {
   const expected = opts.expected ?? null
-  const norm = normalizeText(input)
+  const norm = repairTranscript(normalizeText(input))
   let text = wordsToDigits(norm)
   text = text.replace(/(\d+) (?:point|poin|dashmlav|दशमलव) (\d)/g, '$1.$2')
   text = text.replace(/(?:saade|saadhe|sade|साढे) (\d+)/g, (_, n: string) => String(Number(n) + 0.5))
@@ -301,9 +308,16 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
     conf.symptoms = 0.7
   }
 
+  // ---- pulse
+  const pulseM = take(new RegExp(`(?<=^| )(?:${alt(PULSE_WORDS)})(?: (?:${alt(LINK_WORDS)}))? (\\d{2,3})(?= |$)`))
+  if (pulseM && validPulse(Number(pulseM[1]))) {
+    out.pulse = Number(pulseM[1])
+    conf.pulse = 0.85
+  }
+
   // ---- age, mobile number
   const ageM =
-    take(new RegExp(`(?<=^| )(?:${alt(AGE_WORDS)}) (\\d{2})(?= |$)`)) ??
+    take(new RegExp(`(?<=^| )(?:${alt(AGE_WORDS)})(?: (?:${alt(LINK_WORDS)}))? (\\d{2})(?= |$)`)) ??
     take(new RegExp(`(?<![\\d.])(\\d{2}) (?:${alt(YEAR_WORDS)})(?= |$)`))
   if (ageM && validAge(Number(ageM[1]))) {
     out.age = Number(ageM[1])
@@ -313,6 +327,31 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
   if (mobileM && validMobile(`${mobileM[1]}${mobileM[2]}`)) {
     out.mobile = `${mobileM[1]}${mobileM[2]}`
     conf.mobile = 0.9
+  }
+
+  // ---- history: previous caesarean, number of pregnancies and of children born
+  {
+    const toks = work.split(' ')
+    const at = toks.findIndex((_, i) => CAESAREAN_WORDS.some((w) => w.split(' ').every((p, k) => toks[i + k] === p)))
+    if (at >= 0) {
+      const before = toks.slice(Math.max(0, at - 4), at)
+      out.previousCaesarean = !before.some((w) => NEGATIONS.includes(w)) && !toks.slice(at + 1, at + 3).some((w) => NEGATIONS.includes(w))
+      conf.previousCaesarean = 0.8
+    }
+    for (let i = 1; i < toks.length; i++) {
+      if (!PREGNANCY_WORDS.includes(toks[i])) continue
+      const v = ordinalValue(toks[i - 1])
+      if (v !== null && validGravida(v)) {
+        out.gravida = v
+        conf.gravida = 0.8
+        break
+      }
+    }
+    const kids = work.match(new RegExp(`(?<![\\d.])(\\d) (?:${alt(CHILD_WORDS)})(?= |$)`))
+    if (kids && validPara(Number(kids[1]))) {
+      out.para = Number(kids[1])
+      conf.para = 0.75
+    }
   }
 
   // ---- urine test, calcium, fetal movement, place of delivery

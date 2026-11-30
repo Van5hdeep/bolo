@@ -13,7 +13,7 @@ export interface ExtractOptions {
   fetcher?: typeof fetch
 }
 
-const TIMEOUT_MS = 12000
+const TIMEOUT_MS = 20000
 
 async function postJson<T>(path: string, body: unknown, fetcher: typeof fetch): Promise<T | null> {
   const controller = new AbortController()
@@ -55,12 +55,6 @@ async function askTranslate(text: string, fetcher: typeof fetch): Promise<string
   return out ? out : null
 }
 
-/** How many visit fields an extraction found (not counting the name and ward). */
-function fieldCount(ex: Extracted): number {
-  const skip = ['confidence', 'from', 'name', 'ward', 'language', 'answer', 'intent']
-  return Object.entries(ex).filter(([k, v]) => !skip.includes(k) && v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0)).length
-}
-
 /** The name as she said it, in her own script: the words before the first comma. */
 export function leadingName(text: string): string | null {
   const first = text.split(/[,،।|]/)[0].trim()
@@ -80,6 +74,15 @@ function fill(target: Extracted, source: Extracted | null): number {
     if (k === 'confidence' || k === 'from') continue
     if (v === undefined || v === null || (Array.isArray(v) && v.length === 0)) continue
     const cur = t[k]
+    // lists (symptoms, counselling) are added together: each reading may have caught something the other missed
+    if (Array.isArray(cur) && Array.isArray(v) && cur.length > 0) {
+      const more = (v as unknown[]).filter((x) => !cur.includes(x))
+      if (more.length) {
+        t[k] = [...cur, ...more]
+        added += 1
+      }
+      continue
+    }
     if (cur === undefined || cur === null || (Array.isArray(cur) && cur.length === 0)) {
       t[k] = v
       if (!LLM_OWNED.has(k)) added += 1
@@ -126,7 +129,8 @@ async function read(text: string, ctx: ExtractContext, opts: ExtractOptions): Pr
 
   // Devanagari is mostly Hindi, which the parser reads itself: translate only if it found little.
   const script = scriptLang(text)
-  const wantTranslation = hasNonLatinLetters(text) && (script !== 'hi' || fieldCount(rules) < 2)
+  // (the direct reading below handles Hindi, so one call is enough; other scripts get the translation too)
+  const wantTranslation = hasNonLatinLetters(text) && script !== 'hi'
 
   const [llm, translated] = await Promise.all([askLlm(text, ctx, fetcher), wantTranslation ? askTranslate(text, fetcher) : null])
 
@@ -148,6 +152,7 @@ async function read(text: string, ctx: ExtractContext, opts: ExtractOptions): Pr
       if (v !== undefined && v !== null) (merged as unknown as Record<string, unknown>)[k] = v
     }
   }
+  if (!llm) merged.aiFailed = true
   // fields are labelled "AI" only when the AI actually supplied something
   merged.from = aiFields > 0 ? 'llm' : 'parser'
   // the name is only meaningful while the woman is being identified

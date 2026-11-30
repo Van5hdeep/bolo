@@ -185,6 +185,8 @@ export default function App() {
       const heard = text.trim()
       if (heard) push('her', heard, cur.lang)
       const extracted = heard ? await extract(heard, extractContext(cur), { llm: healthRef.current.llm, formLang: uiRef.current }) : undefined
+      // the AI helper was asked and could not answer: say so, so a half-filled form is not a mystery
+      setNotice(extracted?.aiFailed && healthRef.current.llm ? t(uiRef.current, 'ui.aiBusy') : null)
       const r = step(
         cur,
         {

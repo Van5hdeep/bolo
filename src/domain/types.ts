@@ -183,6 +183,8 @@ export interface Extracted {
   confidence: Partial<Record<SourceKey | 'name', number>>
   /** which extractor produced this */
   from?: SourceKind
+  /** the AI service was asked and did not answer (busy, out of quota): only the basic reading is here */
+  aiFailed?: boolean
 }
 
 export type Asking =

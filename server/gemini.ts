@@ -15,9 +15,31 @@ export interface GeminiEnv extends Env {
 
 export const isLlmConfigured = (env: GeminiEnv): boolean => !!env.GEMINI_API_KEY?.trim()
 
-/** Tried in order. The lite model answers in about two seconds; the bigger one is the backup. */
-const DEFAULT_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.8-flash']
-const TIMEOUT_MS = 5000
+/**
+ * Tried in order. The lite model answers in about two seconds; the others are backups. On the
+ * free tier every model has its own daily and per-minute quota, so a spare model keeps the
+ * app working when one runs out.
+ */
+const DEFAULT_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.7-flash', 'gemini-3.8-flash']
+
+/** Models that just failed (quota, gone, slow) are skipped until this time (ms since epoch). */
+const coolUntil = new Map<string, number>()
+export const resetGeminiState = () => coolUntil.clear()
+
+function coolDown(model: string, status: number, body: string): void {
+  const asked = Number(/"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1])
+  const seconds = status === 429 ? (Number.isFinite(asked) ? asked : 60) : status === 404 ? 3600 : 20
+  coolUntil.set(model, Date.now() + Math.min(seconds, 3600) * 1000)
+}
+
+/** The models worth trying now: those not cooling down, or all of them if every one is. */
+function usable(models: string[]): string[] {
+  const now = Date.now()
+  const ready = models.filter((m) => (coolUntil.get(m) ?? 0) <= now)
+  return ready.length ? ready : models
+}
+/** A long dictation can take a few seconds to read; a model that has not answered by now is given up on. */
+const TIMEOUT_MS = 9000
 const DEFAULT_THINKING = 0
 
 const str = { type: 'STRING', nullable: true }
@@ -88,7 +110,10 @@ Rules, in order of importance:
 10. answer: "yes" or "no" only when her message is a reply to a yes/no question, in any language. Otherwise null.
 11. intent: "repeat", "cancel" or "skip" only for an explicit command to repeat the last line, cancel the visit, or skip the question. Otherwise null.
 12. notes: only what she says after the word "note", otherwise null.
-13. mobile: 10 digits only. ward and age: whole numbers.`
+13. mobile: 10 digits only. ward and age: whole numbers.
+14. The message comes from speech recognition, so some words are misheard or garbled. Use the medical context to read what she most likely meant: "T-seron", "see section", "c section" mean caesarean; "tee tee", "tetanus" mean TT; "hemoglobine", "hemo globin" mean haemoglobin; "ay ron" means iron; "one forty over ninety" is BP 140 over 90. This is for words only: never change, guess or invent a number, name or date.
+15. previousCaesarean is true or false only if she mentions a caesarean or C-section (or says there was no earlier operation). gravida is the number of this pregnancy counting the current one; para is the number of earlier births. "second pregnancy" is gravida 2. "One child born" or "one earlier pregnancy" is para 1, and then gravida 2. Only when she says so.
+16. If part of the message is unintelligible, ignore that part and still fill every field you can read from the rest.`
 
 export interface ExtractInput {
   text: string
@@ -111,7 +136,7 @@ export function sanitize(raw: unknown): Record<string, unknown> {
   return out
 }
 
-async function callModel(env: GeminiEnv, model: string, input: ExtractInput): Promise<Result<Record<string, unknown>>> {
+export async function callModel(env: GeminiEnv, model: string, input: ExtractInput): Promise<Result<Record<string, unknown>>> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
@@ -135,7 +160,11 @@ async function callModel(env: GeminiEnv, model: string, input: ExtractInput): Pr
         },
       }),
     })
-    if (!res.ok) return { ok: false, status: res.status, message: (await res.text()).slice(0, 200) }
+    if (!res.ok) {
+      const body = await res.text()
+      coolDown(model, res.status, body)
+      return { ok: false, status: res.status, message: body.slice(0, 200) }
+    }
     const j = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
     const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
     return { ok: true, value: sanitize(JSON.parse(text)) }
@@ -150,7 +179,7 @@ async function callModel(env: GeminiEnv, model: string, input: ExtractInput): Pr
 export async function extractWithGemini(env: GeminiEnv, input: ExtractInput): Promise<Result<Record<string, unknown>>> {
   if (!isLlmConfigured(env)) return { ok: false, status: 503, message: 'Gemini is not configured' }
   const chosen = env.GEMINI_MODEL?.trim()
-  const models = [...new Set([...(chosen ? [chosen] : []), ...DEFAULT_MODELS])]
+  const models = usable([...new Set([...(chosen ? [chosen] : []), ...DEFAULT_MODELS])])
   let last: Result<Record<string, unknown>> = { ok: false, status: 502, message: 'no model' }
   for (const model of models) {
     last = await callModel(env, model, input)
@@ -182,7 +211,11 @@ async function translateOnce(env: GeminiEnv, model: string, text: string): Promi
         generationConfig: { temperature: 0, thinkingConfig: { thinkingBudget: 0 } },
       }),
     })
-    if (!res.ok) return { ok: false, status: res.status, message: (await res.text()).slice(0, 200) }
+    if (!res.ok) {
+      const body = await res.text()
+      coolDown(model, res.status, body)
+      return { ok: false, status: res.status, message: body.slice(0, 200) }
+    }
     const j = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
     const out = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? ''
     return { ok: true, value: out.slice(0, 700) }
@@ -198,7 +231,7 @@ async function translateOnce(env: GeminiEnv, model: string, text: string): Promi
 export async function translateWithGemini(env: GeminiEnv, text: string): Promise<Result<string>> {
   if (!isLlmConfigured(env)) return { ok: false, status: 503, message: 'Gemini is not configured' }
   const chosen = env.GEMINI_MODEL?.trim()
-  const models = [...new Set([...(chosen ? [chosen] : []), ...DEFAULT_MODELS])]
+  const models = usable([...new Set([...(chosen ? [chosen] : []), ...DEFAULT_MODELS])])
   let last: Result<string> = { ok: false, status: 502, message: 'no model' }
   for (const model of models) {
     last = await translateOnce(env, model, text)
