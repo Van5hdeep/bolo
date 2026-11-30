@@ -153,7 +153,13 @@ export const NAME_STOP_WORDS = new Set(
   N([
     'ki', 'ka', 'ke', 'ko', 'ne', 'se', 'mein', 'me', 'hai', 'hain', 'hui', 'hua', 'bp', 'tt', 'ifa', 'iron', 'hb', 'ward', 'vard', 'month', 'mahina', 'mahine',
     'weight', 'wajan', 'vajan', 'note', 'notes', 'patient', 'patients',
+    // the next thing she says after the name: a field of the record, or a joining word
+    'mobile', 'mobail', 'phone', 'contact', 'number', 'nambar', 'age', 'aged', 'umra', 'umar', 'years', 'year', 'saal', 'old',
+    'husband', 'pati', 'lmp', 'last', 'period', 'pregnant', 'pregnancy', 'pulse', 'urine', 'baby', 'haemoglobin', 'hemoglobin', 'blood',
+    'pressure', 'symptoms', 'headache', 'swelling', 'delivery', 'referred', 'next', 'and', 'with', 'her', 'his', 'she', 'was', 'has', 'have',
+    'aur', 'woh', 'uska', 'uski', 'unka', 'unki',
     'की', 'का', 'के', 'को', 'ने', 'से', 'में', 'है', 'हैं', 'बीपी', 'टीटी', 'आयरन', 'वार्ड', 'महीना', 'महीने', 'वजन', 'नोट', 'मरीज', 'पेशेंट',
+    'मोबाइल', 'मोबाईल', 'फोन', 'नंबर', 'उम्र', 'आयु', 'साल', 'पति', 'और', 'वह', 'उसका', 'उसकी', 'उनका', 'उनकी', 'गर्भवती', 'नब्ज़', 'नब्ज', 'हीमोग्लोबिन',
   ]),
 )
 

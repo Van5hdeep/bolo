@@ -163,3 +163,25 @@ describe('a name introduced by the word for "name"', () => {
     expect(parse(text, { expected: 'name', allowName: true }).name).toBeUndefined()
   })
 })
+
+describe('the name stops where the next field starts', () => {
+  it.each([
+    ['Sunita Yadav mobile number 9876543210', 'Sunita Yadav'],
+    ['Sunita Yadav. Mobile number is 9876543210.', 'Sunita Yadav'],
+    ['Sunita Yadav mobile number 9876543210 ward 4', 'Sunita Yadav'],
+    ['Her name is Sunita Yadav and her mobile number is 9876543210', 'Sunita Yadav'],
+    ['Sunita Yadav age 24', 'Sunita Yadav'],
+    ['Sunita Yadav husband Ramesh Yadav', 'Sunita Yadav'],
+    ['सुनीता यादव मोबाइल नंबर 9876543210', 'सुनीता यादव'],
+    ['सुनीता यादव उम्र 24 साल', 'सुनीता यादव'],
+    ['Sunita Yadav phone 9876543210', 'Sunita Yadav'],
+  ])('%s', (text, name) => {
+    const ex = parse(text, { expected: 'name', allowName: true })
+    expect(ex.name).toBe(name)
+  })
+
+  it('still reads the mobile number and age', () => {
+    expect(parse('Sunita Yadav mobile number 9876543210', { expected: 'name', allowName: true }).mobile).toBe('9876543210')
+    expect(parse('Sunita Yadav age 24', { expected: 'name', allowName: true }).age).toBe(24)
+  })
+})
