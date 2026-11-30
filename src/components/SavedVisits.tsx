@@ -1,4 +1,4 @@
-import { t } from '../data/prompts'
+import { ifaText, t, ttText } from '../data/prompts'
 import type { Lang } from '../domain/types'
 import { womanName } from '../engine/conversation'
 import type { SavedVisit } from '../store/visits'
@@ -11,32 +11,62 @@ interface Props {
 
 export function SavedVisits({ visits, lang, onBack }: Props) {
   return (
-    <div className="screen">
-      <div className="saved-head">
-        <button className="link-btn" onClick={onBack}>
-          ← {t(lang, 'ui.back')}
+    <section className="saved" aria-label={t(lang, 'ui.savedVisits')}>
+      <header className="saved-head">
+        <h1 className="saved-title">{t(lang, 'ui.savedVisits')}</h1>
+        <button className="btn" onClick={onBack}>
+          {t(lang, 'ui.back')}
         </button>
-        <h2>{t(lang, 'ui.savedVisits')}</h2>
-      </div>
-      {visits.length === 0 && <p className="empty">{t(lang, 'ui.noVisits')}</p>}
-      <ul className="saved-list">
-        {visits.map((v) => (
-          <li key={v.id} className="card saved-item">
-            <div className="saved-top">
-              <strong>{womanName(v, lang)}</strong>
-              {v.referral.needed ? (
-                <span className="badge red">⚠ {t(lang, 'ui.referral')}</span>
-              ) : (
-                <span className="badge green">✓ {t(lang, 'ui.noReferral')}</span>
-              )}
-            </div>
-            <div className="saved-meta">
-              {v.visitDate} · {t(lang, 'ui.month')} {v.gestationMonth} · BP {v.bpSystolic}/{v.bpDiastolic}
-              {v.hbTested && v.hb != null ? ` · Hb ${v.hb}` : ''}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
+      </header>
+
+      {visits.length === 0 ? (
+        <p className="saved-empty">{t(lang, 'ui.noVisits')}</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">{t(lang, 'ui.col.woman')}</th>
+                <th scope="col">{t(lang, 'ui.col.date')}</th>
+                <th scope="col" className="r">
+                  {t(lang, 'ui.col.month')}
+                </th>
+                <th scope="col" className="r">
+                  {t(lang, 'ui.col.bp')}
+                </th>
+                <th scope="col" className="r">
+                  {t(lang, 'ui.col.hb')}
+                </th>
+                <th scope="col">{t(lang, 'ui.col.tt')}</th>
+                <th scope="col">{t(lang, 'ui.col.ifa')}</th>
+                <th scope="col">{t(lang, 'ui.col.referral')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visits.map((v) => (
+                <tr key={v.id}>
+                  <th scope="row">{womanName(v, lang)}</th>
+                  <td>{v.visitDate}</td>
+                  <td className="r mono">{v.gestationMonth}</td>
+                  <td className="r mono">
+                    {v.bpSystolic}/{v.bpDiastolic}
+                  </td>
+                  <td className="r mono">{v.hbTested ? (v.hb ?? '') : t(lang, 'ui.notTested')}</td>
+                  <td>{v.ttDoses ? ttText(lang, v.ttDoses) : ''}</td>
+                  <td>{v.ifaStatus ? ifaText(lang, v.ifaStatus) : ''}</td>
+                  <td>
+                    {v.referral.needed ? (
+                      <span className="flagpill danger">{t(lang, 'ui.referral')}</span>
+                    ) : (
+                      <span className="muted">{t(lang, 'ui.noReferral')}</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }

@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { BeneficiaryChip } from './components/BeneficiaryChip'
-import { Conversation } from './components/Conversation'
-import type { Message } from './components/Conversation'
-import { DangerBanner } from './components/DangerBanner'
-import { Header } from './components/Header'
-import { MicButton } from './components/MicButton'
+import { ChatPanel } from './components/ChatPanel'
+import type { Message, Status } from './components/ChatPanel'
+import { RecordPanel } from './components/RecordPanel'
 import { SavedVisits } from './components/SavedVisits'
-import { TypeBox } from './components/TypeBox'
-import { VisitForm } from './components/VisitForm'
+import { TopBar } from './components/TopBar'
 import { t } from './data/prompts'
 import type { PromptKey } from './data/prompts'
 import type { Channel, EngineState, Lang, StepResult } from './domain/types'
 import { extractContext, initialState, step } from './engine/conversation'
 import { extract } from './engine/extractor'
+import { changedFields, quickReplies } from './engine/quickReplies'
 import { listVisits, saveVisit } from './store/visits'
 import type { SavedVisit } from './store/visits'
 import { createRecognizer, pickBestAlternative, sttSupported } from './voice/stt'
@@ -36,13 +33,20 @@ interface SubmitOptions {
   speechConfidence?: number
 }
 
+const clock = (lang: Lang) =>
+  new Date().toLocaleTimeString(lang === 'hi' ? 'hi-IN' : 'en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+
 export default function App() {
   const first = useRef<StepResult | null>(null)
   if (!first.current) first.current = start('hi')
 
   const [engine, setEngine] = useState<EngineState>(first.current.state)
-  const [messages, setMessages] = useState<Message[]>([{ id: 1, who: 'app', text: first.current.say }])
+  const [messages, setMessages] = useState<Message[]>([
+    { id: 1, who: 'app', text: first.current.say, at: clock('hi') },
+  ])
+  const [stamps, setStamps] = useState<Record<string, number>>({})
   const [screen, setScreen] = useState<'visit' | 'saved'>('visit')
+  const [tab, setTab] = useState<'chat' | 'record'>('chat')
   const [saved, setSaved] = useState<SavedVisit[]>(() => listVisits())
 
   const [processing, setProcessing] = useState(false)
@@ -53,7 +57,6 @@ export default function App() {
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null)
   const [soundOn, setSoundOn] = useState(true)
   const micSupported = useRef(sttSupported()).current
-  const [showType, setShowType] = useState(!micSupported)
 
   // Handlers fired by the browser (speech results) must see the latest state, so keep refs.
   const engineRef = useRef(engine)
@@ -65,29 +68,39 @@ export default function App() {
   if (!speakerRef.current) speakerRef.current = createSpeaker(setSpeaking)
   const speaker = speakerRef.current
   const nextId = useRef(2)
+  const stampCounter = useRef(0)
 
-  const push = (who: Message['who'], text: string) => {
+  const push = (who: Message['who'], text: string, lang: Lang) => {
     if (!text) return
-    setMessages((m) => [...m, { id: nextId.current++, who, text }])
+    setMessages((m) => [...m, { id: nextId.current++, who, text, at: clock(lang) }])
   }
 
+  /** Make a step result the current state, and flag which record fields it just filled. */
   const commit = (r: StepResult) => {
+    const changed = changedFields(engineRef.current.visit, r.state.visit)
+    if (changed.length) {
+      stampCounter.current += 1
+      const n = stampCounter.current
+      setStamps((s) => ({ ...s, ...Object.fromEntries(changed.map((k) => [k, n])) }))
+    }
     engineRef.current = r.state
     setEngine(r.state)
   }
 
   /** Show a reply as text and, when sound is on, say it aloud. */
   const reply = (text: string, lang: Lang) => {
-    push('app', text)
+    push('app', text, lang)
     if (soundRef.current) speaker.speak(text, lang)
   }
 
-  // Tell her once if this phone has no voice for the chosen language.
+  // Tell her once if this device has no voice for the chosen language.
   useEffect(() => {
     const check = () => {
       if (!ttsSupported()) return setVoiceNotice(t(engine.lang, 'ui.noVoice'))
       if (window.speechSynthesis.getVoices().length === 0) return // voices still loading
-      setVoiceNotice(speaker.hasVoice(engine.lang) ? null : t(engine.lang, engine.lang === 'hi' ? 'ui.noVoice' : 'ui.noVoiceEn'))
+      setVoiceNotice(
+        speaker.hasVoice(engine.lang) ? null : t(engine.lang, engine.lang === 'hi' ? 'ui.noVoice' : 'ui.noVoiceEn'),
+      )
     }
     check()
     if (!ttsSupported()) return
@@ -110,7 +123,7 @@ export default function App() {
     try {
       const cur = engineRef.current
       const heard = text.trim()
-      if (heard) push('her', heard)
+      if (heard) push('her', heard, cur.lang)
       const extracted = heard ? await extract(heard, extractContext(cur)) : undefined
       const r = step(cur, {
         type: 'UTTERANCE',
@@ -165,10 +178,13 @@ export default function App() {
     recRef.current?.abort()
     speaker.cancel()
     const r = start(engineRef.current.lang)
-    commit(r)
-    setMessages([{ id: nextId.current++, who: 'app', text: r.say }])
+    engineRef.current = r.state
+    setEngine(r.state)
+    setStamps({})
+    setMessages([{ id: nextId.current++, who: 'app', text: r.say, at: clock(r.state.lang) }])
     if (soundRef.current) speaker.speak(r.say, r.state.lang)
     setScreen('visit')
+    setTab('chat')
   }
 
   const changeLang = (lang: Lang) => {
@@ -185,6 +201,7 @@ export default function App() {
     const r = step(engineRef.current, { type: 'CHANGE_WOMAN' })
     commit(r)
     reply(r.say, r.state.lang)
+    setTab('chat')
   }
 
   const toggleSound = () => {
@@ -193,14 +210,29 @@ export default function App() {
   }
 
   const { lang } = engine
-  const blocked = speaking || processing
+  const status: Status = listening ? 'listening' : speaking ? 'speaking' : processing ? 'thinking' : 'ready'
+  const notices = [
+    ...(micSupported ? [] : [t(lang, 'ui.unsupportedNote')]),
+    ...(notice ? [notice] : []),
+    ...(soundOn && voiceNotice ? [voiceNotice] : []),
+  ]
+  const quick = engine.phase === 'SAVED' ? [] : quickReplies(engine)
+  const missing = 6 - [
+    engine.visit.beneficiaryId !== null,
+    engine.visit.gestationMonth != null,
+    engine.visit.bpSystolic != null,
+    engine.visit.hbTested === false || (engine.visit.hbTested === true && engine.visit.hb != null),
+    engine.visit.ttDoses != null,
+    engine.visit.ifaStatus != null,
+  ].filter(Boolean).length
 
   return (
     <div className="app" lang={lang === 'hi' ? 'hi' : 'en'}>
-      <Header
+      <TopBar
         lang={lang}
         onLang={changeLang}
-        onSaved={() => setScreen('saved')}
+        screen={screen}
+        onScreen={setScreen}
         onNewVisit={newVisit}
         savedCount={saved.length}
       />
@@ -209,61 +241,49 @@ export default function App() {
         <SavedVisits visits={saved} lang={lang} onBack={() => setScreen('visit')} />
       ) : (
         <>
-          <main className="main">
-            <BeneficiaryChip visit={engine.visit} lang={lang} onChange={changeWoman} />
-            <VisitForm visit={engine.visit} lang={lang} />
-            <DangerBanner referral={engine.visit.referral} lang={lang} />
-            <Conversation messages={messages} lang={lang} />
-          </main>
-          <footer className="footer">
-            {!micSupported && <div className="notice">{t(lang, 'ui.unsupportedNote')}</div>}
-            {notice && (
-              <div className="notice" role="alert">
-                {notice}
-              </div>
-            )}
-            {soundOn && voiceNotice && <div className="notice">{voiceNotice}</div>}
-            {listening && (
-              <div className="live" aria-live="polite">
-                <span className="live-label">{t(lang, 'ui.hearing')}</span> {interim || '…'}
-              </div>
-            )}
-            {engine.phase === 'SAVED' && (
-              <button className="primary-btn" onClick={newVisit}>
-                {t(lang, 'ui.newVisit')}
-              </button>
-            )}
-            <div className="mic-row">
-              <button
-                className={`side-btn${soundOn ? '' : ' off'}`}
-                onClick={toggleSound}
-                aria-pressed={soundOn}
-                aria-label={t(lang, soundOn ? 'ui.soundOn' : 'ui.soundOff')}
-                title={t(lang, soundOn ? 'ui.soundOn' : 'ui.soundOff')}
-              >
-                {soundOn ? '🔊' : '🔇'}
-              </button>
-              <MicButton
-                lang={lang}
-                unsupported={!micSupported}
-                listening={listening}
-                blocked={blocked}
-                onStart={startListening}
-                onStop={stopListening}
-                onTapMode={tapMode}
-              />
-              <button
-                className={`side-btn${showType ? ' on' : ''}`}
-                onClick={() => setShowType(!showType)}
-                aria-pressed={showType}
-                aria-label={t(lang, 'ui.keyboard')}
-                title={t(lang, 'ui.keyboard')}
-              >
-                ⌨
-              </button>
-            </div>
-            {showType && <TypeBox lang={lang} disabled={processing} onSubmit={(text) => void submit(text)} />}
-          </footer>
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
+              {t(lang, 'ui.tabChat')}
+            </button>
+            <button role="tab" aria-selected={tab === 'record'} className={tab === 'record' ? 'on' : ''} onClick={() => setTab('record')}>
+              {t(lang, 'ui.tabRecord')}
+              {missing > 0 && <span className="count">{missing}</span>}
+            </button>
+            <button role="tab" aria-selected={false} onClick={() => setScreen('saved')}>
+              {t(lang, 'ui.navSaved')}
+              <span className="count">{saved.length}</span>
+            </button>
+          </div>
+          <div className="workspace" data-tab={tab}>
+            <ChatPanel
+              lang={lang}
+              messages={messages}
+              quick={quick}
+              status={status}
+              interim={interim}
+              notices={notices}
+              micSupported={micSupported}
+              listening={listening}
+              blocked={speaking || processing}
+              soundOn={soundOn}
+              busy={processing}
+              onSound={toggleSound}
+              onSend={(text) => void submit(text)}
+              onStart={startListening}
+              onStop={stopListening}
+              onTapMode={tapMode}
+            />
+            <RecordPanel
+              visit={engine.visit}
+              lang={lang}
+              phase={engine.phase}
+              asking={engine.asking}
+              recheck={engine.recheck}
+              stamps={stamps}
+              onChangeWoman={changeWoman}
+              onNewVisit={newVisit}
+            />
+          </div>
         </>
       )}
     </div>

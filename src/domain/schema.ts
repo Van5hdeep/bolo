@@ -115,7 +115,8 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
   const visit: Visit = structuredClone(base)
   const recheck: Array<'bp' | 'hb'> = []
   const changed: SourceKey[] = []
-  const src = ex.from ?? opts.channel
+  // record how the value arrived (spoken or typed); only an LLM extraction overrides that
+  const src = ex.from === 'llm' ? 'llm' : opts.channel
 
   // Numbers (BP, Hb) are risky to mis-hear, so their confidence is parser x speech and anything
   // under 0.8 is read back for a spoken check. Other fields are only dropped (and asked again)

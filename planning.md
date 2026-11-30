@@ -385,6 +385,7 @@ Done when: script and deck PDF exist in `submission/`, pushed.
 ## 13. Change log
 
 - 30 Nov: plan written. Latest plan set to Plan 1.
+- 30 Nov: UI rebuilt on request (before Plan 3): full-width web layout, conversation 30% left and live visit record 70% right (tabs on phones), plain message rows instead of chat bubbles, no emoji or icon glyphs, new logo (a Devanagari headline stroke with waveform strokes hanging from it) and favicon, IBM Plex Sans + Devanagari bundled via @fontsource, quick-reply buttons for the question being asked, fields flash as they fill. Engine, parser and voice code unchanged; 111 tests pass.
 - 30 Nov: Plan 2 built, marked PARTIAL: everything except the real-phone test (step 7). Pointer stays on Plan 2 until that is done.
 - 30 Nov: Plan 1 done (82 unit tests pass, `npm run build` passes, test sentence checked by hand in the browser at 360px). Latest plan set to Plan 2.
   - Notes for Plan 2: `MicButton` is a disabled placeholder; `App.tsx` passes `channel: 'typed'` to the engine, switch to `'speech'` and pass `speechConfidence` when voice lands. The engine already re-confirms BP/Hb when `confidence x speechConfidence` is under 0.8 and re-asks other fields under 0.5. `extractor.ts` is the hook point for Plan 3.

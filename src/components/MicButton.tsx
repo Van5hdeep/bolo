@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { PointerEvent, KeyboardEvent } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
 import { t } from '../data/prompts'
 import type { Lang } from '../domain/types'
 
@@ -8,7 +8,7 @@ interface Props {
   /** the browser has no speech recognition */
   unsupported?: boolean
   listening: boolean
-  /** the app is talking (or thinking): the mic is off so it does not hear itself */
+  /** the app is talking or thinking: the mic is off so it does not hear itself */
   blocked: boolean
   /** called when she presses */
   onStart: () => void
@@ -70,14 +70,13 @@ export function MicButton({ lang, unsupported, listening, blocked, onStart, onSt
       ? t(lang, 'ui.listening')
       : blocked
         ? t(lang, 'ui.wait')
-        : t(lang, 'ui.mic')
+        : t(lang, 'ui.hold')
 
   return (
     <button
       type="button"
-      className={`mic${listening ? ' listening' : ''}`}
+      className={`speak${listening ? ' listening' : ''}`}
       disabled={unsupported || (blocked && !listening)}
-      aria-label={label}
       aria-pressed={listening}
       onPointerDown={down}
       onPointerUp={up}
@@ -85,10 +84,13 @@ export function MicButton({ lang, unsupported, listening, blocked, onStart, onSt
       onKeyDown={key}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <span className="mic-icon" aria-hidden="true">
-        {listening ? '■' : '🎤'}
+      <span className="bars" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+        <i />
       </span>
-      <span className="mic-label">{label}</span>
+      <span className="speak-label">{label}</span>
     </button>
   )
 }
