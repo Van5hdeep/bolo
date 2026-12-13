@@ -36,6 +36,22 @@ confirmed before we rely on it.
 
 **Supabase is live and checked:** `node scripts/registry-live-check.ts` passes all lines, and a visit saved on the ASHA side appeared on the ANM side in about 1 s with the badge "Register: cloud (Supabase)". Table SQL (with the `service_role` grant) is in `scripts/registry.sql`. **Not done:** the Vercel preview link (stretch). The stage demo runs on localhost.
 
+### Emergency phrases that work offline (no AI helper needed)
+
+The rules hear these by themselves, with the form language on English, Hindi or Marathi. "Now" raises the emergency offer at once; "Today" says see the PHC today. All of this is decision support, to be reviewed by a doctor.
+
+| Level | English | Hindi (Latin or Devanagari) | Marathi |
+|---|---|---|---|
+| **Now** | she is bleeding · she fainted · severe stomach pain · difficulty breathing · water broke · baby not moving · high fever · fits · chest pain · she fell | khoon aa raha hai · behosh ho gayi · tez pet dard · saans phool rahi hai · paani aa raha hai · bachcha hilta nahi · tez bukhar · दौरे · seene mein dard · gir gayi | रक्त जात आहे · बेशुद्ध झाली · पोटात खूप दुखते · धाप लागते · पाणी जात आहे · बाळ हलत नाही · तिला खूप ताप आहे · छातीत दुखते · ती पडली |
+| **Today** | fever · stomach ache · vomiting · dizzy · swelling · jaundice | bukhar hai · pet dard · ulti · chakkar aa raha hai · sujan · peeliya | ताप आहे · पोटात दुखते · उलटी झाली · चक्कर येते · कावीळ |
+| **A number counts** | fever 103 (→ now) · fever 101 (→ today) | bukhar 103 · bukhar 101 | |
+| **Quiet** | no bleeding · fever 37 · sab theek hai | bukhar nahi hai · koi dikkat nahi | ताप नाही |
+
+- **A vague worry asks one question:** say **"tabiyat kharab hai"** (or "unwell", "तबीयत खराब", "बरं नाही"): the app asks "What is happening to her?" and shows chips (Bleeding · Fits · Fever · Fainted · Severe pain · Breathing trouble · Baby not moving · Water leaking). Tap **Fainted** and the emergency offer appears. It is not an SOS by itself.
+- **Asking for help directly:** "ambulance bulao", "hospital le jao", "jaldi aao", "serious hai", "एम्बुलेंस बुलाओ", "रुग्णवाहिका", "दवाखान्यात न्या" start the emergency at once.
+- **Negation is understood:** "no bleeding" and "bukhar nahi hai" raise nothing, but "baby not moving" and "bachcha hilta nahi" do.
+- **Said while an emergency is open**, these are status lines, not new emergencies: "ambulance aa gayi", "रुग्णवाहिका आली".
+
 **At the venue (5 h):**
 
 | Time | Do |
