@@ -336,3 +336,23 @@ describe('two readings of one sentence: the worse form stays (the AI helper may 
   it('both at once', () => expect(merge([], ['high_fever', 'fever'])).toEqual(['high_fever']))
   it('unrelated symptoms are kept', () => expect(merge(['bleeding'], ['fever'])).toEqual(['bleeding', 'fever']))
 })
+
+// ---------------------------------------------------------------- the advisor's last checks
+
+import { asksForHelp } from '../src/domain/emergency'
+
+describe('asksForHelp: a request, not a mention', () => {
+  it.each(['ambulance bulao', 'bachcha hilta nahi, madad karo', 'she is gambhir, ambulance bulao', 'madad karo nahi to mar jayegi', 'emergency', 'रुग्णवाहिका बोलवा', 'ambulance bulao, deri mat karo'])('%s starts it', (text) => {
+    expect(asksForHelp(text)).toBe(true)
+  })
+  it.each(['koi gambhir baat nahi', 'गंभीर नहीं है', 'madad nahi chahiye', 'रुग्णवाहिका नको', 'emergency nahi hai', 'no emergency', 'ambulance nahi chahiye', 'BP 120 by 80', 'naam Sunita'])('%s does not', (text) => {
+    expect(asksForHelp(text)).toBe(false)
+  })
+})
+
+describe('labour pains versus a headache that started', () => {
+  it.each(['sir dard shuru hua', 'sir mein dard shuru hua', 'sar me dard shuru ho gaya', 'dant ka dard shuru hua'])('%s is not labour', (text) => {
+    expect(syms(text)).toEqual([])
+  })
+  it('dard shuru ho gaye is', () => expect(syms('dard shuru ho gaye')).toEqual(['preterm_labour']))
+})

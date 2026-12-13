@@ -98,3 +98,18 @@ export const arrivalTone = (minutes: number): ArrivalTone => (minutes <= 20 ? 'o
  */
 export const SOS_WORDS =
   /\b(?:sos|emergency|emergancy|madad|bachao|ambulance\s+(?:bulao|bula\s*do|chahiye)|(?:hospital|aspatal|aspataal)\s+le\s*jao|jaldi\s+aao|serious\s+hai|gambhir)\b|आपातकाल|मदद|बचाओ|इमरजेंसी|आणीबाणी|(?:एम्बुलेंस|एंबुलेंस)\s*बुलाओ|अस्पताल\s*ले\s*जाओ|गंभीर|रुग्णवाहिका|दवाखान्यात\s*न्या/i
+
+const CLAUSE_SPLIT = /[,;.!?।]|(?:^|\s)(?:aur|and|but|lekin|magar|par)(?=\s|$)|\s(?:और|पण|आणि|या|लेकिन|मगर)(?=\s|$)/i
+const NEGATED = /(?:^|\s)(?:no|not|nahi|nahin|nhi|never|without|mat|नहीं|नाही|नको|मत)(?=\s|$)/i
+
+/**
+ * Did she ask for emergency help? One of the SOS_WORDS in a clause that is not negated:
+ * "ambulance bulao" starts it; "koi gambhir baat nahi", "madad nahi chahiye" and "रुग्णवाहिका नको" do not.
+ * "madad karo nahi to…" (help, or else) is still a request.
+ */
+export function asksForHelp(text: string): boolean {
+  return text.split(CLAUSE_SPLIT).some((clause) => {
+    const c = clause.replace(/(?:nahi|nahin)\s+to(?=\s|$)|नहीं\s+तो/gi, ' ')
+    return SOS_WORDS.test(c) && !NEGATED.test(c)
+  })
+}

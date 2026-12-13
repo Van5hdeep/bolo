@@ -57,6 +57,9 @@ function negated(tokens: string[], hit: Hit): boolean {
 /** Words before "dard shuru" that make it some other pain starting (a headache, a toothache), not labour. */
 const NOT_LABOUR_BEFORE = new Set(N(['sir', 'sar', 'head', 'dant', 'daant', 'tooth', 'kamar', 'back', 'seene', 'chhati', 'chest', 'सिर', 'सर', 'दांत', 'कमर', 'सीने', 'छाती']))
 
+/** "in", "of": words that can sit between a body part and the pain. */
+const PREPOSITIONS = new Set(N(['mein', 'me', 'ka', 'ki', 'ke', 'ko', 'par', 'pe', 'में', 'का', 'की', 'के', 'को', 'पर', 'पे']))
+
 /**
  * A temperature said after the word for fever: 102 °F (38.9 °C) or more is a high fever, 99 to 101.9 °F
  * (37.5 to 38.8 °C) a fever. A normal reading ("bukhar 37.2") says there is no fever. Sets the symptom only;
@@ -85,7 +88,12 @@ export function findSymptoms(text: string, table: Array<[Symptom, string[]]>): S
       occurrences(tokens, p).some((h) => {
         // "sab theek nahi" is the opposite of "sab theek"; a phrase that already ends in the negation ("koi dikkat nahi") is not touched
         if (sym === 'none') return NEGATIONS.includes(tokens[h.end - 1]) || !NEGATIONS.includes(tokens[h.end] ?? '')
-        if (sym === 'preterm_labour' && h.start > 0 && NOT_LABOUR_BEFORE.has(tokens[h.start - 1])) return false
+        if (sym === 'preterm_labour' && h.start > 0) {
+          // "sir dard shuru" and "sir mein dard shuru": a headache, not labour
+          const one = tokens[h.start - 1]
+          const two = PREPOSITIONS.has(one) ? tokens[h.start - 2] : undefined
+          if (NOT_LABOUR_BEFORE.has(one) || (two !== undefined && NOT_LABOUR_BEFORE.has(two))) return false
+        }
         return !negated(tokens, h)
       }),
     )

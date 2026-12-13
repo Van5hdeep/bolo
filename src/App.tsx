@@ -25,7 +25,7 @@ import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
 import { facilityLabel, outcomeLabel, SosCard, SosCloseConfirm, SosOffer, stepLabel } from './components/SosCard'
 import { tx } from './data/uiExtra'
-import { emergencyLevel, SOS_STEPS, SOS_WORDS } from './domain/emergency'
+import { asksForHelp, emergencyLevel, SOS_STEPS } from './domain/emergency'
 import type { EmergencyLevel, Outcome } from './domain/emergency'
 import { sosStepFromSpeech } from './domain/sosVoice'
 import type { SosSpeech } from './domain/sosVoice'
@@ -382,7 +382,7 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
       )
       commit(r)
       // "emergency", "SOS", "madad": what she said is still recorded, then emergency help starts at once
-      if (SOS_WORDS.test(heard) && !openEmergencies.some((x) => x.beneficiaryId && x.beneficiaryId === r.state.visit.beneficiaryId)) {
+      if (asksForHelp(heard) && !openEmergencies.some((x) => x.beneficiaryId && x.beneficiaryId === r.state.visit.beneficiaryId)) {
         startSos('now', r.state.visit.referral.reasons)
         return
       }
