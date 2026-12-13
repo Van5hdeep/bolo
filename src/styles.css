@@ -2624,3 +2624,41 @@ select {
     padding: 0 4px;
   }
 }
+
+/* the header, banner and tabs keep their height; a tall screen scrolls inside its own area instead of squashing them */
+.app > .topbar,
+.app > .sos-banner,
+.app > .tabs {
+  flex-shrink: 0;
+}
+.sos-dash,
+.inbox {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  width: 100%;
+  box-sizing: border-box;
+}
+.sos-banner-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+}
+.sos-banner-text small {
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+.sos-banner .sos-flag {
+  flex: none;
+}
+.sos-banner-go {
+  flex: none;
+}
+
+.sos-dash > p {
+  margin: 0;
+}

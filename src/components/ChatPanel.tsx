@@ -13,8 +13,11 @@ export interface Message {
   /** HH:MM, local time */
   at: string
   /** an emergency offer or an emergency card instead of plain text */
-  kind?: 'sos-offer' | 'sos'
+  kind?: 'sos-offer' | 'sos' | 'sos-close'
   sosId?: string
+  /** sos-close: the emergency to close, and how it ended if that was said */
+  closeSosId?: string
+  outcome?: 'admitted' | 'referred_higher' | 'sent_home' | 'delivered' | null
   level?: 'now' | 'today'
   signs?: string[]
   /** the offer was answered */

@@ -53,6 +53,27 @@ describe('sosStepFromSpeech: outcome', () => {
   })
 })
 
+describe('sosStepFromSpeech: the emergency is over', () => {
+  it('discharged is an outcome (the case that was missed)', () => {
+    expect(step('bleeding has been contained and she if discharged')).toEqual({ outcome: 'sent_home' })
+    expect(step('she is discharged')).toEqual({ outcome: 'sent_home' })
+    expect(step('डिस्चार्ज हो गया')).toEqual({ outcome: 'sent_home' })
+    expect(step('घरी सोडले')).toEqual({ outcome: 'sent_home' })
+  })
+  it('over, with no outcome said', () => {
+    expect(step('bleeding has been contained')).toEqual({ over: true })
+    expect(step('she is stable now')).toEqual({ over: true })
+    expect(step('emergency over')).toEqual({ over: true })
+    expect(step('sab theek hai')).toEqual({ over: true })
+    expect(step('आपातकाल ख़त्म हो गया')).toEqual({ over: true })
+    expect(step('आणीबाणी संपली')).toEqual({ over: true })
+  })
+  it('a step named in the same line wins', () => {
+    expect(step('stable, PHC pahunch gaye')).toEqual({ step: 'reached', facility: 'phc' })
+    expect(step('doctor ne dekha, she is stable')).toEqual({ step: 'seen' })
+  })
+})
+
 describe('sosStepFromSpeech: everything else is left for the visit', () => {
   it.each(['BP 140 by 90', 'aaj aayi thi', 'Hb 8.9', 'sixth month', 'Td 2 doses', 'planned place of delivery PHC', 'kal ambulance ka number', 'left leg swelling', 'normal', ''])('%s', (t) => {
     expect(step(t)).toBeNull()

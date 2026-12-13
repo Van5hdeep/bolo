@@ -10,6 +10,8 @@ export interface SosSpeech {
   /** only with step 'reached', when a facility was named */
   facility?: Facility
   outcome?: Outcome
+  /** said the emergency is over, without saying how it ended */
+  over?: true
 }
 
 const norm = (t: string) =>
@@ -30,7 +32,7 @@ const OUTCOMES: Array<[Outcome, RegExp]> = [
     /(?:^| )(?:delivered|(?:prasav|pasav|prasavam|baby|bachcha|bacha|delivery) (?:ho ?gay[aeiu]|ho ?gai|hua|hui))(?: |$)|प्रसव ?(?:हो ?गया|हो ?गई|झाले|झाली)|बच्चा हो गया|बाळ झाले|डिलिव्हरी झाली/,
   ],
   ['referred_higher', /(?:^| )(?:bade hospital|badi hospital|refer(?:red)? (?:to )?(?:higher|bigger|district)|bigger hospital)(?: |$)|बड़े अस्पताल|मोठ्या रुग्णालय/],
-  ['sent_home', /(?:^| )(?:ghar bhej|sent home|treated and sent home)|घर भेज|घरी पाठ/],
+  ['sent_home', /(?:^| )(?:ghar bhej|sent home|treated and sent home|discharged|discharge|chhutti|chutti)(?: |$)|घर भेज|घरी पाठ|डिस्चार्ज|छुट्टी|घरी सोडले/],
 ]
 
 const SEEN = new RegExp(
@@ -83,6 +85,15 @@ const FACILITIES: Array<[Facility, RegExp]> = [
   ['district', /district|(?:^| )zil+a(?: |$)|(?:^| )jila(?: |$)|जिला|जिल्हा/],
   ['private', /private|(?:^| )nij+i+(?: |$)|निजी|खाजगी|खासगी/],
 ]
+/** "it is over", with no outcome: contained, stable, bleeding stopped, emergency finished */
+const OVER = new RegExp(
+  [
+    w('contained|under control|stable|settled|stabilised|stabilized|all (?:fine|ok|okay)|sab theek|theek hai|theek ho gayi|bleeding (?:has )?stopped|bleeding ruk gaya|khoon ruk gaya|emergency (?:is )?(?:over|handled|done|finished|khatam|ho gaya)'),
+    /आपातकाल (?:ख़त्म|खत्म|हो गया)|सब ठीक|ख़ून रुक गया|खून रुक गया|आणीबाणी संपली|सर्व ठीक|रक्तस्राव थांबला|रक्त थांबले/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+)
 const HOSPITAL = /hospital|aspatal|aspataal|अस्पताल|रुग्णालय|दवाखाना/
 
 export function sosStepFromSpeech(text: string): SosSpeech | null {
@@ -99,5 +110,7 @@ export function sosStepFromSpeech(text: string): SosSpeech | null {
   if (vehicle && ARRIVE.test(t) && !facility && !HOSPITAL.test(t)) return { step: 'arrived' }
   if (REACH.test(t) && (facility || HOSPITAL.test(t) || !vehicle)) return facility ? { step: 'reached', facility } : { step: 'reached' }
   if (vehicle && ARRIVE.test(t)) return { step: 'arrived' }
+  // last: a step named in the same breath is the more specific news
+  if (OVER.test(t)) return { over: true }
   return null
 }

@@ -7,6 +7,8 @@ import { DEMO_USERS, userById } from '../data/demoUsers'
 import { compareVisits, worstSeverity } from '../domain/compare'
 import type { ComparableVisit, Finding } from '../domain/compare'
 import type { Lang } from '../domain/types'
+import { isSetAside } from '../domain/verify'
+import type { Review } from '../domain/verify'
 
 export interface RegistryRecord {
   id: string
@@ -16,7 +18,7 @@ export interface RegistryRecord {
   receivedAt: string
   ackAt: string | null
   ackBy: string | null
-  review?: { setAsideAt: string; setAsideBy: string } | null
+  review?: Review | null
   data: Record<string, unknown>
 }
 
@@ -66,8 +68,8 @@ export function groupWomen(records: RegistryRecord[]): WomanGroup[] {
   const out: WomanGroup[] = []
   for (const [key, list] of byKey) {
     const sorted = [...list].sort((a, b) => order(b).localeCompare(order(a)))
-    const active = sorted.filter((r) => !r.review)
-    const setAside = sorted.filter((r) => !!r.review)
+    const active = sorted.filter((r) => !isSetAside(r))
+    const setAside = sorted.filter((r) => isSetAside(r))
     const w = women.get(key)
     const latest = active[0]
     const prev = active[1]
@@ -267,7 +269,7 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
               <tbody>
                 {[...w.active, ...w.setAside].map((r) => {
                   const d = r.data
-                  const aside = !!r.review
+                  const aside = isSetAside(r)
                   const more = [
                     text(d.ttDoses) ? `Td ${text(d.ttDoses)}` : null,
                     text(d.ifaStatus) ? `IFA ${String(text(d.ifaStatus)).replace(/_/g, ' ')}` : null,

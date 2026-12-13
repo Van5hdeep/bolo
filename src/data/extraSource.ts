@@ -193,6 +193,13 @@ export const en = {
   'demo.resetAsk': "Clear this browser's demo data (logins, saved visits, emergencies) on both screens? The register on the server is not touched.",
   'anm.unreachableYet': 'Cannot reach the register yet. Visits will show here once it\'s back.',
   'anm.lastUpdate': 'last update {time}',
+  'sos.closeAsk': 'Close the emergency for {name}? Outcome: {outcome}.',
+  'sos.closeAskOutcome': 'Is the emergency for {name} over? What was the outcome?',
+  'sos.closeYes': 'Yes, close it',
+  'sos.closeNo': 'No, keep it open',
+  'sos.closeKept': 'Okay, the emergency stays open.',
+  'sos.resume': 'Back to the visit.',
+  'sos.dash.only': 'Emergency in progress. Your dashboard comes back once it is handled.',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -330,4 +337,11 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'anm.unreachable': 'रजिस्टर तक नहीं पहुँच पा रहे। आख़िरी प्रति दिखा रहे हैं।',
   'anm.unreachableYet': 'रजिस्टर तक अभी नहीं पहुँच पा रहे। वह चालू होते ही विज़िट यहाँ दिखेंगी।',
   'anm.lastUpdate': 'आख़िरी अपडेट {time}',
+  'sos.closeAsk': '{name} का आपातकाल बंद करें? नतीजा: {outcome}।',
+  'sos.closeAskOutcome': 'क्या {name} का आपातकाल ख़त्म हो गया? नतीजा क्या रहा?',
+  'sos.closeYes': 'हाँ, बंद करें',
+  'sos.closeNo': 'नहीं, चालू रखें',
+  'sos.closeKept': 'ठीक है, आपातकाल चालू रहेगा।',
+  'sos.resume': 'अब विज़िट पर वापस।',
+  'sos.dash.only': 'आपातकाल चल रहा है। निपटने के बाद आपका डैशबोर्ड वापस आएगा।',
 }

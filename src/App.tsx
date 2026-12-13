@@ -22,13 +22,13 @@ import { refreshPending, syncNow } from './store/sync'
 import { listNotes, mergeRegister, onSharedChange, sharedWomen } from './store/shared'
 import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
-import { facilityLabel, outcomeLabel, SosCard, SosOffer, stepLabel } from './components/SosCard'
+import { facilityLabel, outcomeLabel, SosCard, SosCloseConfirm, SosOffer, stepLabel } from './components/SosCard'
 import { tx } from './data/uiExtra'
 import { emergencyLevel, SOS_STEPS } from './domain/emergency'
-import type { EmergencyLevel } from './domain/emergency'
+import type { EmergencyLevel, Outcome } from './domain/emergency'
 import { sosStepFromSpeech } from './domain/sosVoice'
 import type { SosSpeech } from './domain/sosVoice'
-import { listSos, onSosChange, openSos, raiseSos, updateSos } from './store/sos'
+import { getSos, listSos, onSosChange, openSos, raiseSos, updateSos } from './store/sos'
 import type { DemoUser } from './data/demoUsers'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
@@ -53,6 +53,16 @@ interface SubmitOptions {
   channel: Channel
   speechConfidence?: number
   detectedLang?: Lang | null
+}
+
+/** The question the visit was waiting on, to ask again when an emergency is closed. */
+const RESUME_ASK: Partial<Record<NonNullable<EngineState['asking']>, PromptKey>> = {
+  gestationMonth: 'ask.gestationMonth',
+  bp: 'ask.bp',
+  hb: 'ask.hb',
+  hbValue: 'ask.hbValue',
+  ttDoses: 'ask.tt',
+  ifaStatus: 'ask.ifa',
 }
 
 /** Words that start emergency help at any moment (English, Hinglish, Hindi, Marathi). */
@@ -203,9 +213,12 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
     const forHer = bid ? open.filter((s) => s.beneficiaryId === bid) : []
     const ev = forHer.length === 1 ? forHer[0] : open.length === 1 ? open[0] : null
     if (!ev) return false
-    if (said.outcome) {
-      updateSos(ev.id, { outcome: said.outcome, closedAt: new Date().toISOString() })
-      reply(tx(lang, 'sos.closed', { outcome: outcomeLabel(lang, said.outcome) }), lang)
+    if (said.outcome || said.over) {
+      // never closed on a stray word: ask first (one tap), then the visit carries on
+      const q = said.outcome ? tx(lang, 'sos.closeAsk', { name: ev.womanName || tx(lang, 'sos.unknownWoman'), outcome: outcomeLabel(lang, said.outcome) }) : tx(lang, 'sos.closeAskOutcome', { name: ev.womanName || tx(lang, 'sos.unknownWoman') })
+      pushCard({ kind: 'sos-close', closeSosId: ev.id, outcome: said.outcome ?? null })
+      if (soundRef.current) speaker.speak(q, lang)
+      return true
     } else if (said.step) {
       updateSos(ev.id, said.step === 'reached' && said.facility ? { step: 'reached', facility: said.facility } : { step: said.step })
       const label = said.step === 'reached' && said.facility ? `${stepLabel(lang, 'reached')} (${facilityLabel(lang, said.facility)})` : stepLabel(lang, said.step)
@@ -216,13 +229,47 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
     return true
   }
 
+  /** The emergency is closed: the visit carries on from where it was. */
+  const resumeVisit = () => {
+    const e = engineRef.current
+    const key = e.asking ? RESUME_ASK[e.asking] : undefined
+    // the pending question alone; for anything else (the read-back, "which woman") what was last said
+    const said = key ? t(e.lang, key) : e.lastSay
+    reply(said ? `${tx(e.lang, 'sos.resume')} ${said}` : tx(e.lang, 'sos.resume'), e.lang)
+  }
+
+  const confirmClose = (m: Message, o: Outcome) => {
+    if (!m.closeSosId) return
+    const lang = engineRef.current.lang
+    updateSos(m.closeSosId, { outcome: o, closedAt: new Date().toISOString() })
+    setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, used: true } : x)))
+    reply(tx(lang, 'sos.closed', { outcome: outcomeLabel(lang, o) }), lang)
+    refreshPending()
+    void syncNow()
+    resumeVisit()
+  }
+
+  const keepOpen = (m: Message) => {
+    setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, used: true } : x)))
+    reply(tx(engineRef.current.lang, 'sos.closeKept'), engineRef.current.lang)
+  }
+
   const declineSos = (m: Message) => {
     setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, used: true } : x)))
     if (m.level === 'today') reply(tx(engineRef.current.lang, 'sos.phcTodayNoted'), engineRef.current.lang)
   }
 
   const renderCard = (m: Message) =>
-    m.kind === 'sos-offer' ? (
+    m.kind === 'sos-close' ? (
+      <SosCloseConfirm
+        lang={uiLang}
+        name={getSos(m.closeSosId ?? '')?.womanName ?? ''}
+        outcome={m.outcome}
+        used={!!m.used}
+        onClose={(o) => confirmClose(m, o)}
+        onKeep={() => keepOpen(m)}
+      />
+    ) : m.kind === 'sos-offer' ? (
       <SosOffer
         lang={uiLang}
         level={m.level ?? 'now'}
@@ -239,6 +286,7 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
         ashaName={user?.name ?? ''}
         onSay={(text) => reply(text, engineRef.current.lang)}
         onRead={(text) => speaker.speak(text, uiRef.current)}
+        onClosed={resumeVisit}
       />
     ) : null
 
@@ -530,8 +578,11 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
         const last = done[done.length - 1]
         return (
           <button key={s.id} type="button" className="sos-banner" onClick={() => showEmergency(s.id)}>
-            <span className="sos-flag">SOS</span> {tx(uiLang, 'sos.banner', { name: s.womanName || tx(uiLang, 'sos.unknownWoman') })}
-            {last && <span> · {stepLabel(uiLang, last)}</span>}
+            <span className="sos-flag">SOS</span>
+            <span className="sos-banner-text">
+              <b>{tx(uiLang, 'sos.banner', { name: s.womanName || tx(uiLang, 'sos.unknownWoman') })}</b>
+              {last && <small>{stepLabel(uiLang, last)}</small>}
+            </span>
             <span className="sos-banner-go">{tx(uiLang, 'sos.bannerOpen')} ›</span>
           </button>
         )
@@ -562,11 +613,12 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
         <Logbook lang={uiLang} me={user?.id ?? null} register={register} visits={saved} sos={sosList} notes={notes} shared={shared} onNewVisit={(w) => void newVisitFor(w)} />
       )}
       {screen === 'messages' && <Inbox lang={uiLang} onBack={() => setScreen('visit')} />}
-      {screen === 'dashboard' && (
+      {/* While an emergency is open the dashboard is only the emergency; once it is handled the usual dashboard returns. */}
+      {screen === 'dashboard' && openEmergencies.length > 0 && (
         <section className="sos-dash" aria-label={tx(uiLang, 'sos.dash.title')}>
           <h2>{tx(uiLang, 'sos.dash.title')}</h2>
-          {sosList.length === 0 && <p className="muted">{tx(uiLang, 'sos.dash.none')}</p>}
-          {sosList.map((s) => (
+          <p className="muted">{tx(uiLang, 'sos.dash.only')}</p>
+          {openEmergencies.map((s) => (
             <SosCard
               key={s.id}
               id={s.id}
@@ -575,11 +627,12 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
               ashaName={user?.name ?? ''}
               onSay={(text) => reply(text, engineRef.current.lang)}
               onRead={(text) => speaker.speak(text, uiRef.current)}
+              onClosed={resumeVisit}
             />
           ))}
         </section>
       )}
-      {screen === 'dashboard' && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} />}
+      {screen === 'dashboard' && openEmergencies.length === 0 && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} />}
       {screen === 'visit' && (
         <div className="workspace" data-tab={tab}>
           <ChatPanel

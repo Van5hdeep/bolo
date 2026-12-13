@@ -78,10 +78,12 @@ interface CardProps {
   onSay: (text: string) => void
   /** read text aloud without adding it to the chat */
   onRead: (text: string) => void
+  /** the emergency was closed from this card: go back to the visit */
+  onClosed?: () => void
 }
 
 /** The live emergency card inside the conversation: call, tell the ANM, wait, and each step to closing. */
-export function SosCard({ id, lang, village, ashaName, onSay, onRead }: CardProps) {
+export function SosCard({ id, lang, village, ashaName, onSay, onRead, onClosed }: CardProps) {
   const [ev, setEv] = useState(() => getSos(id))
   const [net, setNet] = useState(getSyncStatus)
   const [, tick] = useState(0)
@@ -124,6 +126,7 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead }: CardProp
     updateSos(id, { outcome: o, closedAt: new Date().toISOString() })
     onSay(tx(lang, 'sos.closed', { outcome: outcomeLabel(lang, o) }))
     void syncNow()
+    onClosed?.()
   }
 
   return (
@@ -248,6 +251,53 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead }: CardProp
       )}
 
       {ev.closedAt && ev.outcome && <p className="sos-closed">✓ {tx(lang, 'sos.closed', { outcome: outcomeLabel(lang, ev.outcome) })}</p>}
+    </div>
+  )
+}
+
+/**
+ * "Is the emergency over?": asked when she says it has been handled, so a stray word never closes it.
+ * With the outcome known it is one tap to confirm; without, she picks how it ended.
+ */
+export function SosCloseConfirm({
+  lang,
+  name,
+  outcome,
+  used,
+  onClose,
+  onKeep,
+}: {
+  lang: Lang
+  name: string
+  outcome: Outcome | null | undefined
+  used: boolean
+  onClose: (o: Outcome) => void
+  onKeep: () => void
+}) {
+  const who = name || tx(lang, 'sos.unknownWoman')
+  return (
+    <div className="sos-offer today sos-close-ask">
+      <p className="sos-offer-text">
+        {outcome ? tx(lang, 'sos.closeAsk', { name: who, outcome: outcomeLabel(lang, outcome) }) : tx(lang, 'sos.closeAskOutcome', { name: who })}
+      </p>
+      {!used && (
+        <div className="sos-row">
+          {outcome ? (
+            <button type="button" className="btn primary" onClick={() => onClose(outcome)}>
+              ✓ {tx(lang, 'sos.closeYes')}
+            </button>
+          ) : (
+            OUTCOMES.map((o) => (
+              <button key={o} type="button" className="btn" onClick={() => onClose(o)}>
+                {outcomeLabel(lang, o)}
+              </button>
+            ))
+          )}
+          <button type="button" className="btn" onClick={onKeep}>
+            {tx(lang, 'sos.closeNo')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

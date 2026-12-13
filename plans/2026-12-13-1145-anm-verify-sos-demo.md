@@ -1,6 +1,6 @@
 # Plan: ANM verifies visits, SOS status on screen and by voice
 
-Status: approved
+Status: in progress
 Approved by the user: 13 Dec 2026, 11:45, at the finale (revised 11:55: no demo phone call; the user is solo)
 Branch: `finals-day` (the user merges it to `main` themselves)
 Time box: about 1 h 15 min of build. **Cut order if short:** step 5 first, then step 4. Steps 2 and 3 matter most.
@@ -26,17 +26,17 @@ Time box: about 1 h 15 min of build. **Cut order if short:** step 5 first, then 
 ## Steps
 
 ### 0. Preflight (5 min)
-- [ ] `git branch --show-current` is `finals-day`; the 11:00 plan's status is `done`.
-- [ ] `npm test` and `npm run build` pass.
+- [x] `git branch --show-current` is `finals-day`; the 11:00 plan's status is `done`.
+- [x] `npm test` and `npm run build` pass (347 tests).
 
-### 1. ANM page: honest message when nothing has loaded (5 min)
+### 1. ANM page: honest message when nothing has loaded (5 min) — DONE (checked in the browser with a failing fetch: first message before any load, then "…last copy. (last update 11:56)" after a good load)
 `src/components/AnmView.tsx` shows "Cannot reach the register. Showing the last copy." even when nothing was ever loaded (an empty page under that line looks broken).
 - Track whether any load has succeeded. Before the first success: "Cannot reach the register yet. Visits will show here once it's back." After a success: keep the current "showing the last copy" line, plus the time of the last good load ("last update 11:52").
 - New strings in `en` / `hi` / `mr`.
 
 **Check:** with the server stopped or the key wrong, the ANM page shows the first message; after one good load then a failure, the second one with a time. Commit: `ANM view: say when the register has never loaded`.
 
-### 2. SOS on stage: status on screen, by voice, plain step names (25 min)
+### 2. SOS on stage: status on screen, by voice, plain step names (25 min) — DONE (checked in the demo frame: raise SOS, tap 108 → demo note + "Help called, on the way (108)"; "ambulance aa gayi" → Help arrived; "PHC pahunch gaye" → Reached hospital (PHC); "bharti ho gayi" → "Emergency handled: Admitted"; ANM card followed each step within ~3 s; zero /api/extract calls)
 
 **a. Call buttons in the demo frame: no call, just the status**
 - Today, in the demo frame, tapping 108 / 102 / 112 shows `sos.demoCall`: "call {number} from your phone now (demo number…)". There is no phone and no one to call, so change that text (`en`, `hi`, `mr`) to: "Demo: no real call is made. The status below is what the ASHA reports." Keep the rest of `call()` in `src/components/SosCard.tsx` as is: it still marks "Help called" with the number and the time.
@@ -111,7 +111,7 @@ interface Review {
 **Check:** visible in the demo frame only, labelled, countdown works. Commit: `Demo: simulated 108 tracking card`.
 
 ### 6. Finish (10 min)
-- [ ] `npm test` and `npm run build` pass.
+- [x] `npm test` and `npm run build` pass (347 tests).
 - [ ] Add a short "13 Dec, afternoon" bullet list to the Status section of `finals-plan.md`.
 - [ ] Set `Status: done`, commit, `git push origin finals-day`.
 - [ ] Call the advisor, then tell the user in a few lines what works, what was skipped, and the stage steps below.
@@ -120,3 +120,11 @@ interface Review {
 1. Say "emergency, she is bleeding" → Start → tap 108. The card marks "Help called, on the way" and shows the "what to say on the call" script; read it aloud to show what the ASHA would tell 108. No call is made.
 2. Say "ambulance aa gayi", then "PHC pahunch gaye", then "bharti ho gayi". Each step lands on the ASHA card and the ANM card with times, and the ANM card shows the arrival minutes.
 3. On the "next" slide: a real 108 / telephony connection is for the production build.
+
+---
+
+## Session notes (13 Dec, afternoon)
+
+- **Added at the user's request (after step 2):** an emergency that was handled by saying so ("bleeding has been contained and she is discharged") stayed open, because the text went to the visit form. Now: "discharged / sent home / contained / stable / emergency over" (en, hi, mr) are recognised while an emergency is open; the app asks **"Close the emergency for {name}? Outcome: …"** (or asks for the outcome when none was said) with Yes / No; Yes closes it, tells the ANM, and **the visit resumes with the question it was waiting on** ("Back to the visit. What was the BP?"). The same resume happens when the emergency is closed from its card buttons. This replaces step 2's "outcome by voice closes at once": **voice never closes an emergency without a tap.** Tests in `tests/sosVoice.test.ts`.
+- **Dashboard:** while an emergency is open the ASHA Dashboard tab shows **only** that emergency; the usual dashboard returns when it is closed. The old always-on "Emergencies" list (with "No emergencies") is gone from the dashboard; past emergencies are in the Logbook timeline.
+- **Layout bug:** on screens taller than the phone (the emergency card, inbox) the header and banner were squashed to their minimum height and their content spilled underneath. The header, banner and tab bar now keep their height and the screen scrolls inside its own area. The banner puts the step name on a second line instead of wrapping around "View".

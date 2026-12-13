@@ -130,6 +130,86 @@ describe('women, set aside and notes', () => {
   })
 })
 
+describe('ANM verifies visits', () => {
+  const vv = (id: string, updatedAt: string, extra: Record<string, unknown> = {}) => visit(id, updatedAt, { beneficiaryId: 'w:sunita-devi:4', spokenWard: 4, visitDate: '2026-12-03', ...extra })
+  const rec = async (id: string) => (await call('/api/registry', 'GET', undefined, 'anm=N1')).data.records.find((r: { id: string }) => r.id === id)
+  const phone = async (ashaId = 'A1') => (await call('/api/sync', 'POST', { ashaId, anmId: 'N1' })).data
+
+  it('verify marks the visit, and the phone is told', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    expect((await phone()).reviews).toEqual([{ id: 'v1', visitDate: '2026-12-03', verified: false, sentBack: null }])
+    const res = await call('/api/anm', 'POST', { anmId: 'N1', action: 'verify', visitIds: ['v1'] })
+    expect(res.data).toMatchObject({ ok: true, verified: 1 })
+    expect((await phone()).reviews[0]).toMatchObject({ id: 'v1', verified: true, sentBack: null })
+  })
+
+  it('the same visit sent again is still verified; a changed one is not', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'verify', visitIds: ['v1'] })
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    expect((await phone()).reviews[0].verified).toBe(true)
+    // the ASHA's copy changes (a newer updatedAt): the check was on the old copy
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T12:00:00Z', { hb: 7 })] })
+    expect((await rec('v1')).data.hb).toBe(7)
+    expect((await phone()).reviews[0].verified).toBe(false)
+  })
+
+  it('set aside then restore keeps the verification, and verifying keeps a set-aside', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'verify', visitIds: ['v1'] })
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'keep', womanId: 'w:sunita-devi:4', latestId: 'v9', setAsideIds: ['v1'], choice: 'kept_latest' })
+    expect((await rec('v1')).review).toMatchObject({ setAsideBy: 'N1', verifiedBy: 'N1' })
+    // set aside: left out of what the phone is told
+    expect((await phone()).reviews).toEqual([])
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'restore', womanId: 'w:sunita-devi:4', visitIds: ['v1'] })
+    const review = (await rec('v1')).review
+    expect(review.setAsideAt).toBeUndefined()
+    expect(review.verifiedBy).toBe('N1')
+    expect((await phone()).reviews[0].verified).toBe(true)
+  })
+
+  it('restoring a visit that was only set aside leaves no review', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'keep', womanId: 'w:sunita-devi:4', latestId: 'v9', setAsideIds: ['v1'], choice: 'kept_latest' })
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'restore', womanId: 'w:sunita-devi:4', visitIds: ['v1'] })
+    expect((await rec('v1')).review).toBeNull()
+  })
+
+  it('send back records the note, clears a verification, and posts the note to the ASHA', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z', { spokenName: 'Sunita Devi' })] })
+    await call('/api/anm', 'POST', { anmId: 'N1', action: 'verify', visitIds: ['v1'] })
+    const res = await call('/api/anm', 'POST', { anmId: 'N1', action: 'sendBack', visitId: 'v1', note: 'Please check the Hb.' })
+    expect(res.status).toBe(200)
+    const review = (await rec('v1')).review
+    expect(review).toMatchObject({ sentBackNote: 'Please check the Hb.', sentBackBy: 'N1' })
+    expect(review.verifiedAt).toBeUndefined()
+    const mine = await phone()
+    expect(mine.reviews[0]).toMatchObject({ id: 'v1', verified: false, sentBack: { note: 'Please check the Hb.' } })
+    expect(mine.messages[0]).toMatchObject({ id: res.data.id, text: 'Please check the Hb.', visitId: 'v1', womanName: 'Sunita Devi', beneficiaryId: 'w:sunita-devi:4' })
+    expect((await phone('A2')).messages).toHaveLength(0)
+  })
+
+  it('send back needs a note, and only works on the ANM\'s own visits', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    expect((await call('/api/anm', 'POST', { anmId: 'N1', action: 'sendBack', visitId: 'v1', note: '  ' })).status).toBe(400)
+    expect((await call('/api/anm', 'POST', { anmId: 'N2', action: 'sendBack', visitId: 'v1', note: 'x' })).status).toBe(400)
+    expect((await call('/api/anm', 'POST', { anmId: 'N2', action: 'verify', visitIds: ['v1'] })).data.verified).toBe(0)
+    expect((await rec('v1')).review).toBeNull()
+  })
+
+  it('the phone is told only about its own ASHA\'s visits', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z')] })
+    await call('/api/sync', 'POST', { ashaId: 'A2', anmId: 'N1', visits: [vv('v2', '2026-12-04T10:00:00Z', { beneficiaryId: 'w:other:1' })] })
+    expect((await phone('A1')).reviews.map((r: { id: string }) => r.id)).toEqual(['v1'])
+    expect((await phone('A2')).reviews.map((r: { id: string }) => r.id)).toEqual(['v2'])
+  })
+
+  it('the register summary carries what the Logbook needs of her last visit', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [vv('v1', '2026-12-03T10:00:00Z', { highRisk: true, riskFactors: ['anaemia'] })] })
+    expect((await phone()).women[0].lastVisit).toMatchObject({ id: 'v1', highRisk: true })
+  })
+})
+
 describe('file register shared between processes', () => {
   it('sees a file another process rewrote', async () => {
     const { writeFileSync, utimesSync } = await import('node:fs')
