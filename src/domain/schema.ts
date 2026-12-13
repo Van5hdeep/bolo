@@ -1,3 +1,4 @@
+import { suppressMilder } from './symptomRules'
 import type {
   Channel,
   Counselling,
@@ -273,7 +274,8 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
     const incoming = ex.symptoms.filter((s) => SYMPTOM_VALUES.includes(s))
     const real = incoming.filter((s) => s !== 'none')
     let next: Symptom[]
-    if (real.length) next = union(visit.symptoms.filter((s) => s !== 'none'), real)
+    // two readings of one sentence (the rules and the AI helper) may each name a form of the same thing: the worse one stays
+    if (real.length) next = suppressMilder(union(visit.symptoms.filter((s) => s !== 'none'), real))
     else if (incoming.includes('none') && visit.symptoms.filter((s) => s !== 'none').length === 0) next = ['none']
     else next = visit.symptoms
     if (next.join() !== visit.symptoms.join()) {

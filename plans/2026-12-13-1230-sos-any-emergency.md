@@ -1,6 +1,6 @@
 # Plan: the SOS hears any emergency, not just a few words
 
-Status: in progress
+Status: done
 Approved by the user: 13 Dec 2026, 12:30, at the finale
 Branch: `finals-day` (the user merges it to `main` themselves)
 Time box: about 50 min of build. **Cut order if short:** step 6, then step 5, then step 4 (Marathi). Steps 1–3 are the point.
@@ -126,6 +126,21 @@ Call the advisor before starting.
 - Add a short section to `finals-plan.md`: "Emergency phrases that work offline", listing a few per level in Hindi, English and Marathi, for the user to use on stage, and the vague-concern example.
 
 ### 7. Finish (5 min)
-- [ ] `npm test` and `npm run build` pass.
-- [ ] Set `Status: done`, commit, `git push origin finals-day`.
+- [x] `npm test` and `npm run build` pass (594+ tests).
+- [x] Set `Status: done`, commit, `git push origin finals-day`.
 - [ ] Call the advisor, then tell the user what now triggers the SOS, what only asks a question, what was skipped, and three phrases to say on stage.
+
+---
+
+## Session notes (13 Dec, 12:35 to 13:00)
+
+- **Steps 1–6 done.** What now raises an SOS, what only asks a question, and what was skipped:
+  - **Now (emergency offer):** bleeding, fits, severe headache, blurred vision, baby moving less, severe or continuous stomach pain, water leaking, difficulty breathing, fainting, high fever (words, or 102 °F / 38.9 °C and above), vomiting everything, a fall or blow to the belly, labour pains before the 9th month (or month unknown), chest pain.
+  - **Today (see the PHC today):** stomach ache, fever (99 to 101.9 °F / 37.5 to 38.8 °C counts too), vomiting, swelling, jaundice, dizziness.
+  - **Only a question:** a vague worry ("tabiyat kharab", "unwell", "बरं नाही"): "What is happening to her?" with eight chips. A normal temperature ("bukhar 37.2") and negated signs ("no bleeding", "bukhar nahi hai") raise nothing.
+- **Changes beyond the plan, from the advisor's checklist:** new codes are in `SYMPTOM_VALUES` (the form would have dropped them); a test fails if a symptom or level code lacks a label in English, Hindi or Marathi; the Dashboard's reason list now follows `NOW_CODES`/`TODAY_CODES`; severity suppression covers more than the three pairs (fainting drops dizziness and fall, jaundice drops "looks anaemic"); "sir dard shuru hua" is not labour; "sab theek nahi hai" is a worry, not "no complaints", and does not close an open emergency; the temperature rule is tested with the form asking for BP and for Hb.
+- **A slip, caught and fixed:** a helper put the Marathi "none" phrases into the Td-dose list, so "सर्व ठीक" would have read as a Td count. Fixed; `tests/emergencyPhrases.test.ts` now checks the Td answers are unchanged.
+- **Found in the browser, not by the unit tests:** with the AI helper answering (Gemini quota is back), it adds the milder "fever" next to the parser's "high fever", and the two readings were merged without the severity rule. The rule now applies where readings merge into the visit (`src/domain/symptomRules.ts`, used by `schema.ts`); tested.
+- **Existing test changed on purpose:** `tests/dangerRules.test.ts` assumed fever and swelling are not referral reasons; they now mean "see the PHC today".
+- **Checked in the browser (file register):** "tabiyat kharab hai" → question + eight chips, no SOS; the Fainted chip → "She fainted" emergency offer; with an emergency open "रुग्णवाहिका आली" marks Help arrived (one card, no second SOS); with the form on Marathi "तिला खूप ताप आहे" → offer in Marathi with only "खूप ताप".
+- **Skipped / known:** the reply language still follows how she speaks (typed Marathi is detected as Hindi), so some replies come back in Hindi while the cards are Marathi; the other nine languages have no emergency phrases or labels beyond English fallback; thresholds and wording are decision support to be reviewed by a doctor.

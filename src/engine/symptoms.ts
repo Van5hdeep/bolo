@@ -3,6 +3,7 @@
  * Plain rules, no AI. Works on text already normalised by normalizeText (commas are their own token).
  */
 import { N } from './text'
+import { suppressMilder } from '../domain/symptomRules'
 import type { Symptom } from '../domain/types'
 
 /** Words that say a thing is not so. A negation inside a matched phrase ("baby not moving") is part of the phrase. */
@@ -56,16 +57,6 @@ function negated(tokens: string[], hit: Hit): boolean {
 /** Words before "dard shuru" that make it some other pain starting (a headache, a toothache), not labour. */
 const NOT_LABOUR_BEFORE = new Set(N(['sir', 'sar', 'head', 'dant', 'daant', 'tooth', 'kamar', 'back', 'seene', 'chhati', 'chest', 'सिर', 'सर', 'दांत', 'कमर', 'सीने', 'छाती']))
 
-/** When the worse form is named, the milder one in the same sentence is dropped. */
-const SUPPRESS: Array<[Symptom, Symptom[]]> = [
-  ['abdominal_pain', ['abdominal_pain_mild']],
-  ['high_fever', ['fever']],
-  ['severe_vomiting', ['vomiting']],
-  // "chakkar aa ke gir gayi" is a faint, not a dizzy spell and a fall
-  ['fainting', ['dizziness', 'fall_injury']],
-  ['jaundice', ['looks_anaemic']],
-]
-
 /**
  * A temperature said after the word for fever: 102 °F (38.9 °C) or more is a high fever, 99 to 101.9 °F
  * (37.5 to 38.8 °C) a fever. A normal reading ("bukhar 37.2") says there is no fever. Sets the symptom only;
@@ -103,8 +94,7 @@ export function findSymptoms(text: string, table: Array<[Symptom, string[]]>): S
   const temp = temperatureSymptom(text)
   if (temp === 'normal') found.delete('fever')
   else if (temp) found.add(temp)
-  for (const [worse, milder] of SUPPRESS) if (found.has(worse)) for (const m of milder) found.delete(m)
   // keep the phrase-table order (the temperature, if it was the only source, goes last)
   const order = table.map(([s]) => s)
-  return [...found].sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  return suppressMilder([...found].sort((a, b) => order.indexOf(a) - order.indexOf(b)))
 }

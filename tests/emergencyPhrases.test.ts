@@ -29,7 +29,7 @@ describe('still happening is not cancelled', () => {
 // ---------------------------------------------------------------- step 2: the phrases and the levels
 
 import { evaluateDanger } from '../src/domain/dangerRules'
-import { emptyVisit, SYMPTOM_VALUES } from '../src/domain/schema'
+import { emptyVisit, mergeExtracted, SYMPTOM_VALUES } from '../src/domain/schema'
 import { emergencyLevel, NOW_CODES, TODAY_CODES } from '../src/domain/emergency'
 import { extractContext, initialState, step } from '../src/engine/conversation'
 import { en, hi } from '../src/data/source'
@@ -327,4 +327,12 @@ describe('SOS_WORDS: plain requests for help start the emergency', () => {
   it.each(['BP 120 by 80', 'naam Sunita', 'Hb 11', 'sab theek hai', 'ambulance aa gayi', 'sixth month', 'Anita Kumari ward 5', 'seriously'])('%s does not', (text) => {
     expect(SOS_WORDS.test(text)).toBe(false)
   })
+})
+
+describe('two readings of one sentence: the worse form stays (the AI helper may add the milder one)', () => {
+  const merge = (have: Symptom[], incoming: Symptom[]) => mergeExtracted({ ...emptyVisit(), symptoms: have }, { symptoms: incoming, confidence: {} }, { channel: 'typed' }).visit.symptoms
+  it('high fever, then fever', () => expect(merge(['high_fever'], ['fever'])).toEqual(['high_fever']))
+  it('fever, then high fever', () => expect(merge(['fever'], ['high_fever'])).toEqual(['high_fever']))
+  it('both at once', () => expect(merge([], ['high_fever', 'fever'])).toEqual(['high_fever']))
+  it('unrelated symptoms are kept', () => expect(merge(['bleeding'], ['fever'])).toEqual(['bleeding', 'fever']))
 })
