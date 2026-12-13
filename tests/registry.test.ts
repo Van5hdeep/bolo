@@ -224,3 +224,79 @@ describe('file register shared between processes', () => {
     expect(list.map((r: { id: string }) => r.id)).toEqual(['x1'])
   })
 })
+
+describe('ANM rates the ASHA after a discharge', () => {
+  const sosRec = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    updatedAt: '2026-12-10T10:00:00Z',
+    beneficiaryId: 'w:sunita-devi:4',
+    womanName: 'Sunita Devi',
+    visitId: 'v1',
+    level: 'now',
+    steps: { called: '2026-12-10T08:00:00Z', arrived: '2026-12-10T08:14:00Z' },
+    called: '108',
+    outcome: 'admitted',
+    closedAt: '2026-12-10T10:00:00Z',
+    ...extra,
+  })
+  const rate = (body: Record<string, unknown>) => call('/api/anm', 'POST', { anmId: 'N1', action: 'rate', sosId: 'case1', stars: 4, comment: 'She came quickly.', lang: 'en', ...body })
+  const mine = async (ashaId = 'A1') => (await call('/api/sync', 'POST', { ashaId, anmId: 'N1' })).data.messages as Array<Record<string, any>>
+  const seed = async () => call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [], sos: [sosRec('case1'), sosRec('open1', { closedAt: null, outcome: null }), sosRec('false1', { outcome: 'false_alarm' }), sosRec('noout1', { outcome: null })] })
+
+  it('is refused for: stars 0, 6 or 3.5, no stars, an open case, a false alarm, a case with no outcome, another ANM, no such case', async () => {
+    await seed()
+    for (const bad of [{ stars: 0 }, { stars: 6 }, { stars: 3.5 }, { stars: '4' }, { stars: undefined }, { sosId: 'open1' }, { sosId: 'false1' }, { sosId: 'noout1' }, { sosId: 'nope' }]) {
+      expect((await rate(bad)).status, JSON.stringify(bad)).toBe(400)
+    }
+    expect((await call('/api/anm', 'POST', { anmId: 'N2', action: 'rate', sosId: 'case1', stars: 4 })).status).toBe(400)
+    expect(await mine()).toHaveLength(0)
+  })
+
+  it('a good rating reaches that ASHA only, with the stars, the words and the language', async () => {
+    await seed()
+    const res = await rate({ stars: 5, comment: '  वह तुरंत आई।  ', lang: 'hi' })
+    expect(res.status).toBe(200)
+    const m = (await mine())[0]
+    expect(m).toMatchObject({ id: res.data.id, text: 'वह तुरंत आई।', womanName: 'Sunita Devi', beneficiaryId: 'w:sunita-devi:4', visitId: 'v1', fromId: 'N1' })
+    expect(m.rating).toEqual({ stars: 5, sosId: 'case1', comment: 'वह तुरंत आई।', lang: 'hi' })
+    expect(await mine('A2')).toHaveLength(0)
+  })
+
+  it('no words: the note says the score, and the comment is null; an unknown language falls back to en', async () => {
+    await seed()
+    await rate({ stars: 3, comment: '   ', lang: 'xx' })
+    const m = (await mine())[0]
+    expect(m.text).toBe('Rated your care: 3 of 5')
+    expect(m.rating).toEqual({ stars: 3, sosId: 'case1', comment: null, lang: 'en' })
+  })
+
+  it('a long comment is cut at 500 characters', async () => {
+    await seed()
+    await rate({ comment: 'x'.repeat(900) })
+    expect((await mine())[0].rating.comment).toHaveLength(500)
+  })
+
+  it('a second rating of the same case is refused (409), even after the phone sends the case again', async () => {
+    await seed()
+    expect((await rate({})).status).toBe(200)
+    expect((await rate({ stars: 1 })).status).toBe(409)
+    // the phone re-sends the case whole when it changes: "already rated" must not depend on a field on that record
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', sos: [sosRec('case1', { updatedAt: '2026-12-11T10:00:00Z' })] })
+    expect((await rate({ stars: 2 })).status).toBe(409)
+    expect(await mine()).toHaveLength(1)
+  })
+
+  it('a case with no ASHA cannot be rated', async () => {
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', sos: [sosRec('case1')] })
+    // simulate a record whose ASHA is unknown
+    const path = (env.REGISTRY_FILE as string)
+    const { readFileSync, writeFileSync } = await import('node:fs')
+    const all = JSON.parse(readFileSync(path, 'utf8'))
+    for (const r of all) if (r.id === 'case1') r.ashaId = null
+    writeFileSync(path, JSON.stringify(all))
+    const { utimesSync } = await import('node:fs')
+    const later = new Date(Date.now() + 5000)
+    utimesSync(path, later, later)
+    expect((await rate({})).status).toBe(400)
+  })
+})

@@ -7,7 +7,10 @@
  *                       answers with the sub-centre's women, ANM acknowledgements and notes for her
  *   GET  /api/registry  ?anm=<id>  ->  { backend, records }
  *   POST /api/sos/ack   { id, by }  ->  { ok }
- *   POST /api/anm       the ANM's actions: assign, confirm, keep, restore, message
+ *   POST /api/anm       the ANM's actions: assign, confirm, keep, restore, message, verify, sendBack, and
+ *                       rate: { anmId, action: 'rate', sosId, stars 1-5, comment?, lang } scores a closed emergency's
+ *                       ASHA after the woman is discharged; it reaches the ASHA as a message with a `rating` (400 if
+ *                       the case is open, a false alarm, not hers or stars is not 1-5; 409 if already rated)
  *
  * Prototype only: the server trusts the ids the app sends (demo logins). A real deployment needs
  * signed sessions from the state's login system.
@@ -172,12 +175,27 @@ function newWomen(visits: Incoming[], existing: RegistryRecord[], ashaId: string
   return out
 }
 
+/** The app's languages (written out: this file is loaded without a bundler, so it cannot import them from src/). */
+const LANGS = ['hi', 'en', 'mr', 'bn', 'gu', 'ta', 'te', 'kn', 'ml', 'pa', 'as', 'or']
+/** An emergency that ended with the woman cared for: these (not a false alarm) can be rated. */
+const RATABLE_OUTCOMES = ['admitted', 'delivered', 'referred_higher', 'sent_home']
+
 const messageOut = (r: RegistryRecord) => ({ id: r.id, ...r.data })
 
 /** A note from the ANM to one of her ASHAs; it reaches her bell on her next sync. */
 async function postNote(
   registry: Registry,
-  n: { anmId: string; toAshaId: string; text: string; beneficiaryId: string | null; womanName: string | null; visitId: string | null; findings?: unknown[] },
+  n: {
+    anmId: string
+    toAshaId: string
+    text: string
+    beneficiaryId: string | null
+    womanName: string | null
+    visitId: string | null
+    findings?: unknown[]
+    /** a rating of the ASHA's care after a closed emergency: the note is the ANM's words, the stars ride along */
+    rating?: { stars: number; sosId: string; comment: string | null; lang: string }
+  },
   now: string,
 ): Promise<string> {
   const id = `M${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -198,6 +216,7 @@ async function postNote(
         createdAt: now,
         reply: null,
         readAt: null,
+        ...(n.rating ? { rating: n.rating } : {}),
       },
     },
   ])
@@ -336,6 +355,34 @@ export async function handleRegistry(req: ApiRequest, env: RegistryEnv): Promise
           now,
         )
         return json(200, { ok: true, id })
+      }
+      if (action === 'rate') {
+        // a few days after discharge the ANM calls the woman and scores the ASHA's help
+        const stars = body.stars
+        const sosId = str(body.sosId)
+        if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5 || !sosId) return json(400, { error: 'bad-request' })
+        const comment = text(body.comment, 500)?.trim() || null
+        const lang = typeof body.lang === 'string' && LANGS.includes(body.lang) ? body.lang : 'en'
+        const c = await registry.get(sosId)
+        const ok = c && c.kind === 'sos' && c.anmId === anmId && !!c.ashaId && typeof c.data.closedAt === 'string' && RATABLE_OUTCOMES.includes(String(c.data.outcome))
+        if (!c || !ok) return json(400, { error: 'bad-request' })
+        // already rated is known from the messages, not from the emergency record (the phone re-sends that whole)
+        const rated = (await registry.list(anmId)).some((r) => r.kind === 'message' && (r.data.rating as { sosId?: string } | undefined)?.sosId === sosId)
+        if (rated) return json(409, { error: 'already-rated' })
+        const noteId = await postNote(
+          registry,
+          {
+            anmId,
+            toAshaId: c.ashaId as string,
+            text: comment ?? `Rated your care: ${stars} of 5`,
+            beneficiaryId: bid(c.data.beneficiaryId),
+            womanName: text(c.data.womanName, 80),
+            visitId: str(c.data.visitId),
+            rating: { stars, sosId, comment, lang },
+          },
+          now,
+        )
+        return json(200, { ok: true, id: noteId })
       }
       if (action === 'verify') {
         // the check is on the copy the register holds now: if the ASHA's copy changes, the tick drops by itself
