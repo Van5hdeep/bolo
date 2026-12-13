@@ -312,3 +312,19 @@ describe('adding symptom phrases never changes the Td answers', () => {
     expect(parse('booster', { expected: 'ttDoses' }).ttDoses).toBe('booster')
   })
 })
+
+// ---------------------------------------------------------------- step 5: asking for the SOS directly
+
+import { SOS_WORDS } from '../src/domain/emergency'
+
+describe('SOS_WORDS: plain requests for help start the emergency', () => {
+  it.each([
+    'emergency', 'SOS', 'madad', 'bachao', 'आपातकाल', 'मदद', 'बचाओ', 'इमरजेंसी', 'आणीबाणी', // the ones that were already there
+    'ambulance bulao', 'ambulance chahiye', 'Ambulance bula do', 'hospital le jao', 'aspatal le jao', 'jaldi aao', 'serious hai', 'gambhir',
+    'एम्बुलेंस बुलाओ', 'अस्पताल ले जाओ', 'गंभीर', 'रुग्णवाहिका', 'दवाखान्यात न्या', 'she is gambhir, ambulance bulao',
+  ])('%s', (text) => expect(SOS_WORDS.test(text)).toBe(true))
+
+  it.each(['BP 120 by 80', 'naam Sunita', 'Hb 11', 'sab theek hai', 'ambulance aa gayi', 'sixth month', 'Anita Kumari ward 5', 'seriously'])('%s does not', (text) => {
+    expect(SOS_WORDS.test(text)).toBe(false)
+  })
+})

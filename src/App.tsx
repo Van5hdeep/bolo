@@ -25,7 +25,7 @@ import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
 import { facilityLabel, outcomeLabel, SosCard, SosCloseConfirm, SosOffer, stepLabel } from './components/SosCard'
 import { tx } from './data/uiExtra'
-import { emergencyLevel, SOS_STEPS } from './domain/emergency'
+import { emergencyLevel, SOS_STEPS, SOS_WORDS } from './domain/emergency'
 import type { EmergencyLevel, Outcome } from './domain/emergency'
 import { sosStepFromSpeech } from './domain/sosVoice'
 import type { SosSpeech } from './domain/sosVoice'
@@ -66,8 +66,6 @@ const RESUME_ASK: Partial<Record<NonNullable<EngineState['asking']>, PromptKey>>
   ifaStatus: 'ask.ifa',
 }
 
-/** Words that start emergency help at any moment (English, Hinglish, Hindi, Marathi). */
-const SOS_WORDS = /\b(sos|emergency|emergancy|madad|bachao)\b|आपातकाल|मदद|बचाओ|इमरजेंसी|आणीबाणी/i
 
 const clock = (lang: Lang) =>
   new Date().toLocaleTimeString(`${lang}-IN`, { hour: '2-digit', minute: '2-digit', hour12: false })

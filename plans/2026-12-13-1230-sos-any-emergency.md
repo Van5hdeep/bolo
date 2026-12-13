@@ -117,12 +117,12 @@ Call the advisor before starting.
 
 **Check:** table-test rows for at least eight Marathi phrases; with the language menu on Marathi, `तिला खूप ताप आहे` raises the emergency offer with Marathi labels. Commit: `Danger signs in Marathi`.
 
-### 5. More ways to ask for the SOS directly (5 min)
+### 5. More ways to ask for the SOS directly (5 min) — DONE (commit `More ways to ask for emergency help`)
 - Extend `SOS_WORDS` in `src/App.tsx` with explicit requests: `ambulance bulao`, `ambulance chahiye`, `hospital le jao`, `aspatal le jao`, `jaldi aao`, `serious hai`, `gambhir`, `एम्बुलेंस बुलाओ`, `अस्पताल ले जाओ`, `गंभीर`, `रुग्णवाहिका`, `दवाखान्यात न्या`. Move the regex into `src/domain/emergency.ts` as an exported constant and test it there (keep `emergency`, `sos`, `madad`, `bachao` and the existing Devanagari words).
 
 **Check:** each new phrase starts the SOS in a test; `BP 120 by 80` and `naam Sunita` don't. Commit: `More ways to ask for emergency help`.
 
-### 6. Demo phrase list (5 min)
+### 6. Demo phrase list (5 min) — DONE (`finals-plan.md`, "Emergency phrases that work offline")
 - Add a short section to `finals-plan.md`: "Emergency phrases that work offline", listing a few per level in Hindi, English and Marathi, for the user to use on stage, and the vague-concern example.
 
 ### 7. Finish (5 min)

@@ -90,3 +90,11 @@ export function minutesBetween(from: string | null | undefined, to: string | nul
 /** How long help took to arrive after the call: within 20 min is on target (30 in rural areas), then slow, then late. */
 export type ArrivalTone = 'ok' | 'slow' | 'late'
 export const arrivalTone = (minutes: number): ArrivalTone => (minutes <= 20 ? 'ok' : minutes <= LATE_AFTER_MIN ? 'slow' : 'late')
+
+/**
+ * Words that start emergency help at any moment (English, Hinglish, Hindi, Marathi): "emergency", "madad", and
+ * plain requests like "ambulance bulao" or "hospital le jao". Devanagari has no word boundaries in a regex, so those match anywhere.
+ * A status line for an emergency already open ("रुग्णवाहिका आली") is handled before this is looked at (see applySosSpeech in App.tsx).
+ */
+export const SOS_WORDS =
+  /\b(?:sos|emergency|emergancy|madad|bachao|ambulance\s+(?:bulao|bula\s*do|chahiye)|(?:hospital|aspatal|aspataal)\s+le\s*jao|jaldi\s+aao|serious\s+hai|gambhir)\b|आपातकाल|मदद|बचाओ|इमरजेंसी|आणीबाणी|(?:एम्बुलेंस|एंबुलेंस)\s*बुलाओ|अस्पताल\s*ले\s*जाओ|गंभीर|रुग्णवाहिका|दवाखान्यात\s*न्या/i
