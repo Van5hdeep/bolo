@@ -32,15 +32,16 @@ const OUTCOMES: Array<[Outcome, RegExp]> = [
     /(?:^| )(?:delivered|(?:prasav|pasav|prasavam|baby|bachcha|bacha|delivery) (?:ho ?gay[aeiu]|ho ?gai|hua|hui))(?: |$)|प्रसव ?(?:हो ?गया|हो ?गई|झाले|झाली)|बच्चा हो गया|बाळ झाले|डिलिव्हरी झाली/,
   ],
   ['referred_higher', /(?:^| )(?:bade hospital|badi hospital|refer(?:red)? (?:to )?(?:higher|bigger|district)|bigger hospital)(?: |$)|बड़े अस्पताल|मोठ्या रुग्णालय/],
-  ['sent_home', /(?:^| )(?:ghar bhej|sent home|treated and sent home|discharged|discharge|chhutti|chutti)(?: |$)|घर भेज|घरी पाठ|डिस्चार्ज|छुट्टी|घरी सोडले/],
+  ['sent_home', /(?:^| )(?:ghar bhej|sent home|treated and sent home|discharged|discharge|released|release|chhutti|chutti|chhod diya)(?: |$)|घर भेज|घरी पाठ|डिस्चार्ज|छुट्टी|छोड़ दिया|घरी सोडले/],
 ]
 
 const SEEN = new RegExp(
   [
     w('(?:doctor|dr|daktar|dactar|doctar) (?:ne )?(?:dekha|dekh liya|dekhi|seen)'),
     w('seen by (?:the )?(?:doctor|dr)'),
-    w('doctor (?:saw|has seen|examined)'),
-    /डॉक्टर ने (?:देखा|देख लिया)|डाक्टर ने देखा|डॉक्टरांनी (?:पाहिले|पाहिलं|तपासले|तपासलं)|डॉक्टरने (?:पाहिले|तपासले)/,
+    w('doctor (?:saw|has seen|has checked|checked|examined|has examined|attended)(?: her)?'),
+    w('(?:doctor|dr) ne (?:check|jaanch|jach)(?: kiya| ki)?'),
+    /डॉक्टर ने (?:देखा|देख लिया|जाँच की|जांच की|चेक किया)|डाक्टर ने देखा|डॉक्टरांनी (?:पाहिले|पाहिलं|तपासले|तपासलं)|डॉक्टरने (?:पाहिले|तपासले)/,
   ]
     .map((r) => r.source)
     .join('|'),
@@ -85,6 +86,19 @@ const FACILITIES: Array<[Facility, RegExp]> = [
   ['district', /district|(?:^| )zil+a(?: |$)|(?:^| )jila(?: |$)|जिला|जिल्हा/],
   ['private', /private|(?:^| )nij+i+(?: |$)|निजी|खाजगी|खासगी/],
 ]
+/** "out of danger": says the danger is past, in words that carry a negation of their own ("no danger"), so the negation guard does not apply to them */
+const OVER_DANGER = new RegExp(
+  [
+    w('out of danger|no danger|not in danger|danger over|danger (?:is )?gone|danger se bahar|khatre se bahar|khatra tal gaya|khatra nahi|danger nahi|khatra khatam'),
+    /खतरे से बाहर|खतरा टल गया|खतरा नहीं|खतरा ख़त्म|धोक्याबाहेर|धोका टळला|धोका नाही|धोका संपला/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+)
+
+/** "not out of danger", "khatre se bahar nahi": the opposite of the above */
+const NOT_OUT = /(?:^| )(?:not|nahi|nahin|never) (?:yet )?out of danger|(?:khatre se bahar|danger se bahar|खतरे से बाहर|धोक्याबाहेर) (?:abhi )?(?:nahi|nahin|नहीं|नाही)/
+
 /** "it is over", with no outcome: contained, stable, bleeding stopped, emergency finished */
 const OVER = new RegExp(
   [
@@ -112,6 +126,7 @@ export function sosStepFromSpeech(text: string): SosSpeech | null {
   if (vehicle && ARRIVE.test(t)) return { step: 'arrived' }
   // last: a step named in the same breath is the more specific news
   // a number means she is answering the visit; a negation ("sab theek nahi hai") means the opposite of over
+  if (OVER_DANGER.test(t) && !NOT_OUT.test(t) && !/[0-9०-९]/.test(t)) return { over: true }
   if (OVER.test(t) && !/[0-9०-९]/.test(t) && !/(?:^| )(?:no|not|nahi|nahin|nhi|never|नहीं|नाही)(?: |$)/.test(t)) return { over: true }
   return null
 }

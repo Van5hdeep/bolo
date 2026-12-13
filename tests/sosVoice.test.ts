@@ -80,6 +80,24 @@ describe('sosStepFromSpeech: an ordinary answer is not "the emergency is over"',
   })
 })
 
+describe('sosStepFromSpeech: said the way the ASHA said it (13:03)', () => {
+  it('"released by the doctor … out of danger" is an outcome, not a visit answer', () => {
+    expect(step('Ok, the patient has been released by the doctor and he says that she is now out of danger')).toEqual({ outcome: 'sent_home' })
+    expect(step('she was released')).toEqual({ outcome: 'sent_home' })
+    expect(step('hospital ne chhod diya')).toEqual({ outcome: 'sent_home' })
+  })
+  it('out of danger, with no outcome said, asks how it ended', () => {
+    for (const x of ['she is out of danger', 'now she is out of danger', 'no danger now', 'danger se bahar hai', 'khatre se bahar', 'खतरे से बाहर है', 'धोक्याबाहेर आहे', 'धोका टळला'])
+      expect(step(x), x).toEqual({ over: true })
+  })
+  it('the doctor checked her is a step', () => {
+    for (const x of ['doctor checked her', 'the doctor has examined her', 'doctor ne check kiya', 'डॉक्टर ने जाँच की']) expect(step(x), x).toEqual({ step: 'seen' })
+  })
+  it('still not over: she is in danger, BP answers', () => {
+    for (const x of ['she is in danger', 'danger hai', 'BP 120 by 80 no danger', 'she is not out of danger']) expect(step(x), x).toBeNull()
+  })
+})
+
 describe('sosStepFromSpeech: everything else is left for the visit', () => {
   it.each(['BP 140 by 90', 'aaj aayi thi', 'Hb 8.9', 'sixth month', 'Td 2 doses', 'planned place of delivery PHC', 'kal ambulance ka number', 'left leg swelling', 'normal', ''])('%s', (t) => {
     expect(step(t)).toBeNull()
