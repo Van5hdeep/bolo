@@ -15,7 +15,7 @@
  *     ack_at timestamptz, ack_by text, review jsonb, data jsonb not null
  *   );
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 /** visit and sos come from ASHAs; woman is the register entry; message is an ANM note to an ASHA */
@@ -84,23 +84,38 @@ const applyPatch = (r: RegistryRecord, p: RecordPatch): RegistryRecord => ({
 
 function fileRegistry(path: string): Registry {
   let cache: Map<string, RegistryRecord> | null = null
+  /** modified time of the file as we last read or wrote it: another process (the seed script) may change it */
+  let seenAt = -1
   let writing: Promise<void> = Promise.resolve()
 
+  const mtime = async () => {
+    try {
+      return (await stat(path)).mtimeMs
+    } catch {
+      return 0
+    }
+  }
   const load = async () => {
-    if (cache) return cache
+    await writing // never read while our own write is under way
+    const at = await mtime()
+    if (cache && at === seenAt) return cache
     try {
       const arr = JSON.parse(await readFile(path, 'utf8')) as RegistryRecord[]
       cache = new Map(arr.map((r) => [r.id, { ...r, review: r.review ?? null }]))
     } catch {
-      cache = new Map()
+      // a missing file is an empty register; a half-written one keeps what we had
+      cache ??= new Map()
     }
+    seenAt = at
     return cache
   }
   const save = () => {
     const snapshot = JSON.stringify([...(cache ?? new Map()).values()], null, 1)
     writing = writing.then(async () => {
       await mkdir(dirname(path), { recursive: true })
-      await writeFile(path, snapshot)
+      await writeFile(`${path}.tmp`, snapshot)
+      await rename(`${path}.tmp`, path)
+      seenAt = await mtime()
     })
     return writing
   }
@@ -183,8 +198,12 @@ const fromRow = (r: Row): RegistryRecord => ({
 })
 
 function supabaseRegistry(url: string, key: string): Registry {
-  const base = `${url.replace(/\/$/, '')}/rest/v1/records`
-  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }
+  // accepts the project URL with or without a trailing /rest/v1
+  const base = `${url.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '')}/rest/v1/records`
+  // New `sb_secret_…` keys are not JWTs: sent as a Bearer token they are rejected, so they go in `apikey` only.
+  // A legacy JWT key (service_role) gets both headers.
+  const headers: Record<string, string> = { apikey: key, 'Content-Type': 'application/json' }
+  if (!key.startsWith('sb_')) headers.Authorization = `Bearer ${key}`
   const call = async (path: string, init: RequestInit = {}) => {
     const res = await fetch(`${base}${path}`, { ...init, headers: { ...headers, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(8000) })
     if (!res.ok) throw new Error(`supabase ${res.status}: ${(await res.text()).slice(0, 200)}`)

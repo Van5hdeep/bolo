@@ -1,6 +1,23 @@
 import { useEffect, useState } from 'react'
 import { tx } from '../data/uiExtra'
+import { DB_NAME } from '../store/db'
 import { demoOffline, setDemoOffline } from '../store/sync'
+
+/** Keep the language choice; everything else the app keeps under bolo.* is demo data. */
+const KEEP_KEYS = ['bolo.language']
+
+async function clearBrowserData(): Promise<void> {
+  await new Promise<void>((done) => {
+    if (typeof indexedDB === 'undefined') return done()
+    const req = indexedDB.deleteDatabase(DB_NAME)
+    const stop = setTimeout(done, 2500)
+    const end = () => (clearTimeout(stop), done())
+    req.onsuccess = req.onerror = req.onblocked = end
+  })
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i) as string)
+  for (const k of keys) if (k.startsWith('bolo.') && !KEEP_KEYS.includes(k)) localStorage.removeItem(k)
+}
 
 const PHONE_W = 360
 const PHONE_H = 780
@@ -18,6 +35,8 @@ export function DemoStage() {
   const [netOnline, setNetOnline] = useState(() => navigator.onLine)
   const [scale, setScale] = useState(1)
   const [clock, setClock] = useState(() => new Date())
+  // while true the two frames are taken away, so they let go of the database and reload clean
+  const [resetting, setResetting] = useState(false)
 
   useEffect(() => {
     const fit = () => setScale(Math.min(1, (window.innerHeight - 40) / (PHONE_H + STATUS_H + BEZEL * 2)))
@@ -51,6 +70,15 @@ export function DemoStage() {
     setOff(next)
   }
 
+  const reset = async () => {
+    if (!window.confirm(tx('en', 'demo.resetAsk'))) return
+    setResetting(true)
+    await new Promise((r) => setTimeout(r, 300))
+    await clearBrowserData()
+    setOff(false)
+    setResetting(false)
+  }
+
   const online = netOnline && !off
   const w = (PHONE_W + BEZEL * 2) * scale
 
@@ -74,10 +102,13 @@ export function DemoStage() {
             </button>
             <span aria-hidden="true">▮ 62%</span>
           </div>
-          <iframe className="demo-screen" title="ASHA phone" src="/" style={{ width: PHONE_W, height: PHONE_H }} allow="microphone; geolocation" />
+          {!resetting && <iframe className="demo-screen" title="ASHA phone" src="/" style={{ width: PHONE_W, height: PHONE_H }} allow="microphone; geolocation" />}
         </div>
       </div>
-      <iframe className="demo-anm" title="ANM register" src="/?view=anm" />
+      {resetting ? <div className="demo-anm" /> : <iframe className="demo-anm" title="ANM register" src="/?view=anm" />}
+      <button type="button" className="demo-reset" onClick={() => void reset()}>
+        {tx('en', 'demo.reset')}
+      </button>
     </div>
   )
 }

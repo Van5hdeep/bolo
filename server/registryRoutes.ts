@@ -86,6 +86,12 @@ const LAST_VISIT_FIELDS = [
   'para',
   'previousCaesarean',
   'husbandName',
+  // for the phone's Logbook
+  'savedAt',
+  'highRisk',
+  'riskFactors',
+  'referral',
+  'rchId',
 ]
 
 const visitOrder = (r: RegistryRecord) => `${String(r.data.visitDate ?? '')} ${String(r.data.savedAt ?? r.receivedAt)}`

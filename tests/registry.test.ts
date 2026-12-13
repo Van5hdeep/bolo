@@ -129,3 +129,18 @@ describe('women, set aside and notes', () => {
     expect(msg.data.readAt).toBeTruthy()
   })
 })
+
+describe('file register shared between processes', () => {
+  it('sees a file another process rewrote', async () => {
+    const { writeFileSync, utimesSync } = await import('node:fs')
+    await call('/api/sync', 'POST', { ashaId: 'A1', anmId: 'N1', visits: [visit('v1', '2026-12-12T10:00:00Z')] })
+    expect((await call('/api/registry', 'GET', undefined, 'anm=N1')).data.records).toHaveLength(1)
+    // the seed script rewrites the file with a different set
+    const path = env.REGISTRY_FILE as string
+    writeFileSync(path, JSON.stringify([{ id: 'x1', kind: 'visit', ashaId: 'A1', anmId: 'N1', updatedAt: '2026-12-13T00:00:00Z', receivedAt: '2026-12-13T00:00:00Z', ackAt: null, ackBy: null, review: null, data: { spokenName: 'Seeded' } }]))
+    const later = new Date(Date.now() + 5000)
+    utimesSync(path, later, later)
+    const list = (await call('/api/registry', 'GET', undefined, 'anm=N1')).data.records
+    expect(list.map((r: { id: string }) => r.id)).toEqual(['x1'])
+  })
+})

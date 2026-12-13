@@ -133,10 +133,10 @@ export function timelineFor(
     if (v.beneficiaryId !== womanId) continue
     items.push({ type: 'visit', at: v.savedAt ?? v.visitDate ?? '', visit: v, byMe: true, ashaId: v.ashaId ?? me })
   }
-  // the register's latest visit by someone else; her own are already in the list above
+  // the register's latest visit, when this phone does not hold it (another ASHA's, or one saved before a reinstall)
   const lv = shared?.lastVisit as (TimelineVisit & { savedAt?: string }) | null | undefined
-  if (lv && lv.ashaId && lv.ashaId !== me) {
-    items.push({ type: 'visit', at: lv.savedAt ?? lv.visitDate ?? '', visit: lv, byMe: false, ashaId: lv.ashaId })
+  if (lv && !visits.some((v) => v.beneficiaryId === womanId && v.visitDate === lv.visitDate)) {
+    items.push({ type: 'visit', at: lv.savedAt ?? lv.visitDate ?? '', visit: lv, byMe: lv.ashaId === me, ashaId: lv.ashaId ?? null })
   }
   for (const s of sos) if (s.beneficiaryId === womanId) items.push({ type: 'sos', at: s.createdAt, sos: s })
   for (const n of notes) if (n.beneficiaryId === womanId) items.push({ type: 'note', at: n.createdAt, note: n })

@@ -189,6 +189,8 @@ export const en = {
   'rch.hint': 'Optional, 12 digits',
   'demo.signalOn': 'Network on',
   'demo.signalOff': 'Network off',
+  'demo.reset': 'Reset demo',
+  'demo.resetAsk': "Clear this browser's demo data (logins, saved visits, emergencies) on both screens? The register on the server is not touched.",
 } as const
 
 export type ExtraKey = keyof typeof en

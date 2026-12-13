@@ -2590,3 +2590,37 @@ select {
   font-size: 13px;
   font-weight: 600;
 }
+
+.demo-reset {
+  position: fixed;
+  left: 8px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+  font: 600 11px var(--sans);
+  cursor: pointer;
+}
+.demo-reset:hover {
+  color: #fff;
+  border-color: #fff;
+}
+
+/* five tabs must fit a 360 px phone: smaller type, and scroll rather than widen the page */
+@media (max-width: 480px) {
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabs button {
+    flex: 1 0 auto;
+    padding: 11px 3px;
+    font-size: 13px;
+  }
+  .tabs .count {
+    margin-left: 3px;
+    padding: 0 4px;
+  }
+}

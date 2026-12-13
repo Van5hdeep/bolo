@@ -5,7 +5,7 @@
  * browsers) it keeps data in memory only.
  */
 
-const DB_NAME = 'bolo'
+export const DB_NAME = 'bolo'
 const DB_VERSION = 1
 export const STORES = ['visits', 'sos'] as const
 export type StoreName = (typeof STORES)[number]

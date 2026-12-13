@@ -92,6 +92,24 @@ export function groupWomen(records: RegistryRecord[]): WomanGroup[] {
       note: latest ? (notes.find((n) => n.data.visitId === latest.id) ?? null) : null,
     })
   }
+  // registered women with no visit yet are still hers to follow up
+  for (const [key, w] of women) {
+    if (byKey.has(key)) continue
+    out.push({
+      key,
+      name: text(w.data.name) ?? '—',
+      ward: num(w.data.ward),
+      ashaId: w.ashaId,
+      status: w.data.status === 'confirmed' ? 'confirmed' : 'new',
+      hasRecord: true,
+      active: [],
+      setAside: [],
+      findings: [],
+      flag: null,
+      resolved: null,
+      note: null,
+    })
+  }
   const rank = (g: WomanGroup) => (g.flag === 'conflict' ? 2 : g.flag === 'check' ? 1 : 0) + ((g.active[0]?.data.referral as { needed?: boolean } | undefined)?.needed ? 3 : 0)
   const last = (g: WomanGroup) => g.active[0]?.receivedAt ?? ''
   return out.sort((a, b) => rank(b) - rank(a) || last(b).localeCompare(last(a)))
@@ -170,7 +188,7 @@ function MismatchPill({ w, lang }: { w: WomanGroup; lang: Lang }) {
 
 function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup; user: DemoUser; lang: Lang; open: boolean; onToggle: () => void; onChange: () => void }) {
   const latest = w.active[0]
-  const last = (latest ?? w.setAside[0]).data
+  const last: Record<string, unknown> = (latest ?? w.setAside[0])?.data ?? {}
   const refer = (last.referral as { needed?: boolean } | undefined)?.needed === true
   const panelId = `visits-${w.key.replace(/[^a-z0-9]/gi, '-')}`
   const myAshas = DEMO_USERS.filter((u) => u.role === 'asha' && u.anmId === user.id)
