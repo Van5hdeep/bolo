@@ -24,7 +24,12 @@
 
 <p align="center">
   <sub>One of 500 teams chosen from 100,000+ applications (0.5%), at the hackathon by</sub><br><br>
-  <a href="https://www.scaler.com/"><img alt="Scaler" src="docs/scaler-logo.svg" height="32"></a>
+  <a href="https://www.scaler.com/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/scaler-logo-white.svg">
+      <img alt="Scaler" src="docs/scaler-logo.svg" height="32">
+    </picture>
+  </a>
   &nbsp;&nbsp;<b>×</b>&nbsp;&nbsp;
   <a href="https://wisprflow.ai/">
     <picture>
