@@ -53,6 +53,15 @@ export const SYMPTOM_VALUES: Symptom[] = [
   'leaking_fluid',
   'breathlessness',
   'jaundice',
+  'fainting',
+  'high_fever',
+  'severe_vomiting',
+  'vomiting',
+  'fall_injury',
+  'preterm_labour',
+  'chest_pain',
+  'abdominal_pain_mild',
+  'dizziness',
   'none',
 ]
 

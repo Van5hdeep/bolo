@@ -1,6 +1,7 @@
 import { reasonText, riskText, t } from '../data/prompts'
 import { tx } from '../data/uiExtra'
 import type { CheckSummary } from '../domain/verify'
+import { NOW_CODES, TODAY_CODES } from '../domain/emergency'
 import type { Stats } from '../domain/stats'
 import type { Lang } from '../domain/types'
 import { fmtDay } from './visitRows'
@@ -40,13 +41,8 @@ function Tile({ label, value, sub, tone }: { label: string; value: string | numb
   )
 }
 
-const reasonOrRisk = (lang: Lang, code: string) =>
-  [
-    'bp_high', 'bp_very_high', 'preeclampsia', 'hb_severe', 'bleeding', 'convulsions', 'severe_headache', 'blurred_vision',
-    'reduced_fetal_movement', 'abdominal_pain', 'leaking_fluid', 'breathlessness',
-  ].includes(code)
-    ? reasonText(lang, code)
-    : riskText(lang, code)
+const isReason = (code: string) => [...NOW_CODES, ...TODAY_CODES].some((c) => c === code)
+const reasonOrRisk = (lang: Lang, code: string) => (isReason(code) ? reasonText(lang, code) : riskText(lang, code))
 
 export function Dashboard({ stats, lang, onOpenSaved, checks, onOpenInbox }: Props) {
   const { thisMonth: m } = stats

@@ -1,6 +1,6 @@
 # Plan: the SOS hears any emergency, not just a few words
 
-Status: approved
+Status: in progress
 Approved by the user: 13 Dec 2026, 12:30, at the finale
 Branch: `finals-day` (the user merges it to `main` themselves)
 Time box: about 50 min of build. **Cut order if short:** step 6, then step 5, then step 4 (Marathi). Steps 1–3 are the point.
@@ -66,11 +66,11 @@ Sources for the levels below: the MCP card ("take the pregnant woman to the hosp
 ## Steps
 
 ### 0. Preflight (5 min)
-- [ ] The gate above passes (no other plan `in progress`).
-- [ ] `git branch --show-current` is `finals-day`; `npm test` and `npm run build` pass.
-- [ ] `grep -rn "breathlessness" src server tests` and list every hit here: each is a list or label the new codes must join (expect `src/domain/types.ts` `Symptom`, `src/data/glossary.ts`, `src/domain/dangerRules.ts`, `src/domain/emergency.ts`, `src/data/source.ts` labels, `src/components/Dashboard.tsx`, `src/domain/schema.ts`, `server/gemini.ts`).
+- [x] The gate above passes (no other plan `in progress`; the 1100 and 1145 plans are done).
+- [x] `git branch --show-current` is `finals-day`; `npm test` and `npm run build` pass (413 tests before).
+- [x] `grep -rn "breathlessness" src server tests` and list every hit here (done: `Dashboard.tsx:46`, `source.ts` reason.* and sym.* en/hi, `dangerRules.ts`, `emergency.ts`, `schema.ts` SYMPTOM_VALUES, `types.ts`, `server/gemini.ts`, `tests/schema.test.ts`; plus `mr.json`): each is a list or label the new codes must join (expect `src/domain/types.ts` `Symptom`, `src/data/glossary.ts`, `src/domain/dangerRules.ts`, `src/domain/emergency.ts`, `src/data/source.ts` labels, `src/components/Dashboard.tsx`, `src/domain/schema.ts`, `server/gemini.ts`).
 
-### 1. Negation for symptoms (10 min)
+### 1. Negation for symptoms (10 min) — DONE (`src/engine/symptoms.ts`; commit `Parser: a negated symptom doesn't count`)
 In `src/engine/parser.ts`, in the symptoms pass (around the `for (const [sym, phrases] of SYMPTOM_PHRASES)` loop):
 - A matched symptom is **cancelled** when a negation word (`NEGATIONS`: no, not, nahi, nahin, never, without, none, नहीं, ना; add Marathi नाही) sits within **2 tokens before or after the matched phrase**, without crossing a clause break (comma, full stop, "aur", "and", "but", "lekin", "पण", "और").
 - A negation word **inside** the matched phrase is part of the phrase and does not cancel it: `hilta nahi`, `baby not moving`, `bachcha nahi hil*`, `saans nahi aa rahi` must still trigger.
@@ -78,7 +78,7 @@ In `src/engine/parser.ts`, in the symptoms pass (around the `for (const [sym, ph
 
 **Check:** tests (new file `tests/emergencyPhrases.test.ts`, started here): `no bleeding` → no symptom; `bukhar nahi hai` → none; `khoon nahi aaya, bukhar hai` → fever only; `baby not moving` → reduced_fetal_movement; `bachcha hilta nahi` → reduced_fetal_movement; `koi dikkat nahi` → none. The full suite passes. Commit: `Parser: a negated symptom doesn't count`.
 
-### 2. Phrases and levels (20 min)
+### 2. Phrases and levels (20 min) — DONE (commit `Danger signs: many more phrases, severity split, new emergency signs`; 503 tests; see session notes)
 
 Call the advisor before starting.
 

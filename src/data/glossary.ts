@@ -139,6 +139,85 @@ export const SYMPTOM_PHRASES: Array<[Symptom, string[]]> = [
       'बच्चा कम हिल*', 'बच्चा नहीं हिल*', 'हलचल कम', 'हरकत कम', 'हिलता नहीं',
     ]),
   ],
+  // ---- emergencies the rules hear without the AI helper. Every phrase starts with the symptom word itself (never "she", "has"):
+  // the first word of each phrase ends a spoken name (SYMPTOM_FIRST_WORDS).
+  [
+    'abdominal_pain',
+    N([
+      'tez pet dard', 'bahut pet dard', 'pet mein tez dard', 'pet me tez dard', 'pet dard ruk nahi*', 'severe stomach pain', 'severe abdominal pain',
+      'severe belly pain', 'severe stomach ache', 'continuous stomach pain', 'continuous belly pain',
+      'तेज पेट दर्द', 'बहुत पेट दर्द', 'पेट में तेज दर्द', 'पेट दर्द रुक नहीं*',
+    ]),
+  ],
+  [
+    'abdominal_pain_mild',
+    N([
+      'pet dard', 'pet mein dard', 'pet me dard', 'stomach ache', 'stomachache', 'stomach pain', 'abdominal pain', 'belly pain',
+      'पेट दर्द', 'पेट में दर्द', 'पेट मे दर्द',
+    ]),
+  ],
+  [
+    'leaking_fluid',
+    N([
+      'paani aa raha', 'paani aa rahi', 'paani aa gaya', 'paani aa gayi', 'paani gir*', 'paani beh*', 'paani nikal*', 'thaili phat*',
+      'water broke', 'water leaking', 'leaking water', 'leaking fluid',
+      'पानी आ रहा', 'पानी आ रही', 'पानी आ गया', 'पानी आ गई', 'पानी आ गयी', 'पानी गिर*', 'पानी बह*', 'पानी निकल*', 'थैली फट*',
+    ]),
+  ],
+  [
+    'breathlessness',
+    N([
+      'saans phool*', 'saans nahi aa*', 'saans lene mein*', 'saans lene me*', 'saans ki takleef', 'breathless*', 'difficulty breathing', 'trouble breathing',
+      'cannot breathe', 'can t breathe', 'short of breath',
+      'सांस फूल*', 'सांस नहीं', 'सांस लेने में', 'सांस की तकलीफ',
+    ]),
+  ],
+  [
+    'fainting',
+    N([
+      'behosh*', 'chakkar kha ke gir*', 'chakkar khakar gir*', 'chakkar aa ke gir*', 'chakkar aakar gir*', 'faint*', 'unconscious', 'passed out',
+      'बेहोश*', 'चक्कर आकर गिर*', 'चक्कर खाकर गिर*', 'चक्कर आ के गिर*',
+    ]),
+  ],
+  [
+    'high_fever',
+    N([
+      'tez bukhar', 'bahut bukhar', 'bukhar ke saath kapkapi', 'bukhar ke saath kamzori', 'bukhar aur kapkapi', 'high fever', 'very high fever',
+      'fever with chills', 'fever with shivering',
+      'तेज बुखार', 'बहुत बुखार', 'बुखार के साथ कंपकंपी', 'बुखार के साथ कमजोरी', 'बुखार और कंपकंपी',
+    ]),
+  ],
+  [
+    'severe_vomiting',
+    N([
+      'ulti ruk nahi*', 'bahut ulti*', 'kuch nahi pach*', 'kuch bhi ulti', 'vomiting everything', 'can t keep food', 'can t keep water', 'can t keep anything',
+      'उल्टी रुक नहीं*', 'बहुत उल्टी*', 'कुछ नहीं पच*',
+    ]),
+  ],
+  ['vomiting', N(['ulti*', 'vomit*', 'उल्टी*'])],
+  [
+    'fall_injury',
+    N([
+      'gir gayi', 'gir gai', 'gir gayee', 'gir pad*', 'fall', 'fell', 'fallen', 'pet par chot', 'pet pe chot', 'chot lagi', 'injury',
+      'गिर गई', 'गिर गयी', 'चोट लगी', 'पेट पर चोट',
+    ]),
+  ],
+  [
+    'preterm_labour',
+    N([
+      'dard shuru', 'labour pain*', 'labor pain*', 'contraction*', 'prasav pida', 'prasav ka dard', 'jachgi',
+      'प्रसव पीड़ा', 'प्रसव का दर्द', 'दर्द शुरू',
+    ]),
+  ],
+  [
+    'chest_pain',
+    N(['seene mein dard', 'seene me dard', 'seene ka dard', 'chhati mein dard', 'chhati me dard', 'chest pain', 'सीने में दर्द', 'छाती में दर्द']),
+  ],
+  ['dizziness', N(['chakkar', 'dizzy', 'dizziness', 'चक्कर'])],
+  [
+    'jaundice',
+    N(['peeliya', 'jaundice', 'aankhen peeli', 'ankhen peeli', 'aankhein peeli', 'पीलिया', 'आंखें पीली', 'आँखें पीली']),
+  ],
   [
     'none',
     N([

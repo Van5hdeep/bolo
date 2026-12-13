@@ -32,6 +32,8 @@ describe('danger rules', () => {
   })
   it('danger symptoms refer, others do not', () => {
     expect(evaluateDanger(visit({ symptoms: ['bleeding'] })).referral.reasons).toEqual(['bleeding'])
-    expect(evaluateDanger(visit({ symptoms: ['looks_anaemic', 'swelling', 'fever'] })).referral.needed).toBe(false)
+    // looks anaemic is only information; fever, swelling and the like now mean "see the PHC today" (12:30 plan)
+    expect(evaluateDanger(visit({ symptoms: ['looks_anaemic'] })).referral.needed).toBe(false)
+    expect(evaluateDanger(visit({ symptoms: ['swelling', 'fever'] })).referral.reasons).toEqual(['fever', 'swelling'])
   })
 })

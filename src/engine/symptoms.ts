@@ -53,14 +53,57 @@ function negated(tokens: string[], hit: Hit): boolean {
   return false
 }
 
+/** Words before "dard shuru" that make it some other pain starting (a headache, a toothache), not labour. */
+const NOT_LABOUR_BEFORE = new Set(N(['sir', 'sar', 'head', 'dant', 'daant', 'tooth', 'kamar', 'back', 'seene', 'chhati', 'chest', 'सिर', 'सर', 'दांत', 'कमर', 'सीने', 'छाती']))
+
+/** When the worse form is named, the milder one in the same sentence is dropped. */
+const SUPPRESS: Array<[Symptom, Symptom[]]> = [
+  ['abdominal_pain', ['abdominal_pain_mild']],
+  ['high_fever', ['fever']],
+  ['severe_vomiting', ['vomiting']],
+  // "chakkar aa ke gir gayi" is a faint, not a dizzy spell and a fall
+  ['fainting', ['dizziness', 'fall_injury']],
+  ['jaundice', ['looks_anaemic']],
+]
+
+/**
+ * A temperature said after the word for fever: 102 °F (38.9 °C) or more is a high fever, 99 to 101.9 °F
+ * (37.5 to 38.8 °C) a fever. A normal reading ("bukhar 37.2") says there is no fever. Sets the symptom only;
+ * the form has no temperature field.
+ */
+export function temperatureSymptom(text: string): 'fever' | 'high_fever' | 'normal' | null {
+  const clean = text.replace(/[°º]/g, ' ')
+  const m = /(?:^| )(?:bukhar|fever|temperature|temp|tapman|taap|ताप|बुखार|तापमान)(?: (?:hai|is|tha|was|of|ka|ki|ho|है|था|का|की))*(?: ,)? (\d{2,3}(?:\.\d)?)(?= |$)/.exec(clean)
+  if (!m) return null
+  const n = Number(m[1])
+  if (n >= 102 && n <= 110) return 'high_fever'
+  if (n >= 99 && n < 102) return 'fever'
+  if (n >= 38.9 && n < 45) return 'high_fever'
+  if (n >= 37.5 && n < 38.9) return 'fever'
+  if ((n >= 35 && n < 37.5) || (n >= 95 && n < 99)) return 'normal'
+  return null
+}
+
 /** The symptoms a sentence names, in the order of the phrase table; a negated one is left out. */
 export function findSymptoms(text: string, table: Array<[Symptom, string[]]>): Symptom[] {
   const tokens = text.split(' ').filter(Boolean)
-  const found: Symptom[] = []
+  const found = new Set<Symptom>()
   for (const [sym, phrases] of table) {
     // "none" is itself a way of saying nothing is wrong ("koi dikkat nahi")
-    const hit = phrases.some((p) => occurrences(tokens, p).some((h) => sym === 'none' || !negated(tokens, h)))
-    if (hit) found.push(sym)
+    const hit = phrases.some((p) =>
+      occurrences(tokens, p).some((h) => {
+        if (sym === 'none') return true
+        if (sym === 'preterm_labour' && h.start > 0 && NOT_LABOUR_BEFORE.has(tokens[h.start - 1])) return false
+        return !negated(tokens, h)
+      }),
+    )
+    if (hit) found.add(sym)
   }
-  return found
+  const temp = temperatureSymptom(text)
+  if (temp === 'normal') found.delete('fever')
+  else if (temp) found.add(temp)
+  for (const [worse, milder] of SUPPRESS) if (found.has(worse)) for (const m of milder) found.delete(m)
+  // keep the phrase-table order (the temperature, if it was the only source, goes last)
+  const order = table.map(([s]) => s)
+  return [...found].sort((a, b) => order.indexOf(a) - order.indexOf(b))
 }

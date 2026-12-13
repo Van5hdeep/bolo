@@ -51,7 +51,8 @@ const list = (values: string[]) => ({ type: 'ARRAY', items: { type: 'STRING', en
 
 const SYMPTOMS = [
   'bleeding', 'swelling', 'severe_headache', 'blurred_vision', 'convulsions', 'fever', 'reduced_fetal_movement',
-  'looks_anaemic', 'abdominal_pain', 'leaking_fluid', 'breathlessness', 'jaundice', 'none',
+  'looks_anaemic', 'abdominal_pain', 'leaking_fluid', 'breathlessness', 'jaundice',
+  'fainting', 'high_fever', 'severe_vomiting', 'vomiting', 'fall_injury', 'preterm_labour', 'chest_pain', 'abdominal_pain_mild', 'dizziness', 'none',
 ]
 const COUNSELLING = ['nutrition', 'danger_signs', 'institutional_delivery', 'breastfeeding', 'rest', 'family_planning']
 

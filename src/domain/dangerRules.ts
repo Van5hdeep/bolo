@@ -16,6 +16,20 @@ export const DANGER_SYMPTOMS = [
   'abdominal_pain',
   'leaking_fluid',
   'breathlessness',
+  // now
+  'fainting',
+  'high_fever',
+  'severe_vomiting',
+  'fall_injury',
+  'preterm_labour',
+  'chest_pain',
+  // see the PHC today
+  'fever',
+  'abdominal_pain_mild',
+  'vomiting',
+  'swelling',
+  'jaundice',
+  'dizziness',
 ] as const
 
 export interface DangerResult {
@@ -56,6 +70,8 @@ export function evaluateDanger(v: Visit): DangerResult {
   }
 
   for (const sym of DANGER_SYMPTOMS) {
+    // labour pains at the 9th month are normal labour (the delivery plan covers it); earlier, or with no month known, they are a danger sign
+    if (sym === 'preterm_labour' && v.gestationMonth != null && v.gestationMonth >= 9) continue
     if (v.symptoms.includes(sym) && !reasons.includes(sym)) reasons.push(sym)
   }
   if ((v.fetalMovement === 'reduced' || v.fetalMovement === 'not_felt') && !reasons.includes('reduced_fetal_movement')) {

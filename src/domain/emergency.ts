@@ -4,7 +4,8 @@
  * Two levels, plain rules (decision support, to be reviewed by a doctor):
  *   now    take her to the hospital at once, by ambulance: bleeding, fits, very high BP or BP with
  *          protein in the urine, severe headache or blurred vision, baby not moving, severe belly
- *          pain, water leaking, breathlessness. (ASHA module: danger signs that need immediate
+ *          pain, water leaking, breathlessness, fainting, high fever, vomiting everything, a fall or a blow
+ *          to the belly, labour pains before the 9th month, chest pain. (ASHA module: danger signs that need immediate
  *          referral to the FRU / hospital.)
  *   today  she must be seen at the PHC today: raised BP on its own, very low Hb.
  *
@@ -26,9 +27,15 @@ export const NOW_CODES = [
   'abdominal_pain',
   'leaking_fluid',
   'breathlessness',
+  'fainting',
+  'high_fever',
+  'severe_vomiting',
+  'fall_injury',
+  'preterm_labour',
+  'chest_pain',
 ] as const
 
-export const TODAY_CODES = ['bp_high', 'hb_severe'] as const
+export const TODAY_CODES = ['bp_high', 'hb_severe', 'fever', 'abdominal_pain_mild', 'vomiting', 'swelling', 'jaundice', 'dizziness'] as const
 
 /** The most urgent level among these danger-rule reasons, or null if none. */
 export function emergencyLevel(reasons: string[]): EmergencyLevel | null {
