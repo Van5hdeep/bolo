@@ -1,0 +1,20 @@
+# Bolo Register
+
+Voice-first ANC register for ASHA workers (React 19 + TypeScript + Vite, plain CSS, Vitest). `npm test`, `npm run build`, `npm run dev`. Research and design notes: `finals-plan.md`.
+
+## Plans: "execute latest plan"
+
+Major plans live in `plans/`, one file each, named `YYYY-MM-DD-HHMM-<slug>.md`, with a `Status:` line near the top: `draft`, `approved`, `in progress` or `done`.
+
+When the user says **"execute latest plan"**:
+1. Open the newest file in `plans/` (by the date and time in its name) whose status is `approved`, or `in progress` to resume one that stopped. Never execute a `draft`.
+2. Set its status to `in progress` and follow it step by step, including its ground rules (branch, model, commits, keys).
+3. Tick each step off in the file (`- [x]`) when its check passes; write down anything skipped and why.
+4. Set its status to `done` at the end and report what works and what was skipped.
+
+When planning, write the approved plan as a new file in `plans/` this way, so the user can run it in a fresh conversation with "execute latest plan".
+
+## Rules
+- Keys go only in `.env` (git-ignored) or the hosting dashboard, typed by the user. Never commit `.env` or `.data/`.
+- Demo logins are in `src/data/demoUsers.ts`. The demo never dials real 102/108.
+- Commit only on the branch the plan names; the user merges to `main` themselves.
