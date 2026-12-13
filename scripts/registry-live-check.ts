@@ -4,6 +4,7 @@
  * Reads SUPABASE_URL and SUPABASE_SERVICE_KEY from .env (or the environment). Removes its own records at the end.
  */
 import { getRegistry } from '../server/registry.ts'
+import { isVerified, withVerified } from '../src/domain/verify.ts'
 import { loadEnv } from './env.ts'
 import type { NewRecord } from '../server/registry.ts'
 
@@ -73,6 +74,22 @@ try {
     await reg.upsert([rec(ids.visit, 'visit', '2026-12-13T09:00:00.000Z', { hb: 5 })])
     const r = await reg.get(ids.visit)
     check('older copy does not replace the newer one', r?.data.hb === 10, `hb=${String(r?.data.hb)}`)
+  })
+
+  await attempt('verified: same copy stays verified, a newer copy does not', async () => {
+    // updatedAt as the register returns it (Supabase writes +00:00): compared as moments
+    const before = await reg.get(ids.visit)
+    if (!before) return check('verify: visit is there', false)
+    await reg.update(ids.visit, { review: withVerified(before.review, new Date().toISOString(), 'anm-2001', before.updatedAt) })
+    const verified = await reg.get(ids.visit)
+    check('verify: marked verified', Boolean(verified && isVerified(verified)), JSON.stringify(verified?.review))
+    check('verify: the earlier set-aside is kept', Boolean(verified?.review?.setAsideBy), JSON.stringify(verified?.review))
+    await reg.upsert([rec(ids.visit, 'visit', verified?.updatedAt ?? '2026-12-13T10:10:00.000Z', { hb: 10 })])
+    const same = await reg.get(ids.visit)
+    check('verify: still verified after the same copy is sent again', Boolean(same && isVerified(same)), JSON.stringify(same?.review))
+    await reg.upsert([rec(ids.visit, 'visit', '2026-12-13T10:20:00.000Z', { hb: 11 })])
+    const newer = await reg.get(ids.visit)
+    check('verify: not verified after a newer copy', Boolean(newer && !isVerified(newer) && newer.data.hb === 11), `hb=${String(newer?.data.hb)}`)
   })
 
   await attempt('acksFor returns the ack', async () => {

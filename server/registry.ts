@@ -17,15 +17,13 @@
  */
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import type { Review } from '../src/domain/verify.ts'
 
 /** visit and sos come from ASHAs; woman is the register entry; message is an ANM note to an ASHA */
 export type RecordKind = 'visit' | 'sos' | 'woman' | 'message'
 
-/** Set by the ANM on a visit: set aside (kept in her history, not her current record). */
-export interface Review {
-  setAsideAt: string
-  setAsideBy: string
-}
+/** Set by the ANM on a visit: set aside, verified or sent back (see src/domain/verify.ts). */
+export type { Review }
 
 export interface RegistryRecord {
   id: string

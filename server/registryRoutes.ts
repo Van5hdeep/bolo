@@ -14,7 +14,8 @@
  */
 import type { ApiRequest, ApiResponse } from './handlers.ts'
 import { getRegistry, womanRecordId } from './registry.ts'
-import type { NewRecord, RecordKind, RegistryEnv, RegistryRecord } from './registry.ts'
+import type { NewRecord, RecordKind, Registry, RegistryEnv, RegistryRecord } from './registry.ts'
+import { checkOf, isSetAside, withSentBack, withSetAside, withVerified, withoutSetAside } from '../src/domain/verify.ts'
 
 const MAX_RECORDS = 500
 const ID = /^[A-Za-z0-9_-]{1,40}$/
@@ -92,6 +93,8 @@ const LAST_VISIT_FIELDS = [
   'riskFactors',
   'referral',
   'rchId',
+  // the Logbook looks a visit up by its id, to show the ANM's check
+  'id',
 ]
 
 const visitOrder = (r: RegistryRecord) => `${String(r.data.visitDate ?? '')} ${String(r.data.savedAt ?? r.receivedAt)}`
@@ -112,7 +115,7 @@ export interface WomanSummary {
 export function summariseWomen(all: RegistryRecord[]): WomanSummary[] {
   const visitsOf = new Map<string, RegistryRecord[]>()
   for (const r of all) {
-    if (r.kind !== 'visit' || r.review) continue
+    if (r.kind !== 'visit' || isSetAside(r)) continue
     const b = bid(r.data.beneficiaryId)
     if (b) visitsOf.set(b, [...(visitsOf.get(b) ?? []), r])
   }
@@ -171,6 +174,36 @@ function newWomen(visits: Incoming[], existing: RegistryRecord[], ashaId: string
 
 const messageOut = (r: RegistryRecord) => ({ id: r.id, ...r.data })
 
+/** A note from the ANM to one of her ASHAs; it reaches her bell on her next sync. */
+async function postNote(
+  registry: Registry,
+  n: { anmId: string; toAshaId: string; text: string; beneficiaryId: string | null; womanName: string | null; visitId: string | null; findings?: unknown[] },
+  now: string,
+): Promise<string> {
+  const id = `M${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  await registry.upsert([
+    {
+      id,
+      kind: 'message',
+      ashaId: n.toAshaId,
+      anmId: n.anmId,
+      updatedAt: now,
+      data: {
+        text: n.text,
+        beneficiaryId: n.beneficiaryId,
+        womanName: n.womanName,
+        visitId: n.visitId,
+        findings: (n.findings ?? []).slice(0, 12),
+        fromId: n.anmId,
+        createdAt: now,
+        reply: null,
+        readAt: null,
+      },
+    },
+  ])
+  return id
+}
+
 export async function handleRegistry(req: ApiRequest, env: RegistryEnv): Promise<ApiResponse | null> {
   if (req.path === '/api/sync') {
     if (req.method !== 'POST') return json(405, { error: 'method not allowed' })
@@ -211,6 +244,8 @@ export async function handleRegistry(req: ApiRequest, env: RegistryEnv): Promise
         visits: done(visits),
         sos: done(sos),
         acks: await registry.acksFor(ashaId),
+        // every visit of hers the register holds (not set aside), with the ANM's check: the phone may not have them all
+        reviews: all.filter((r) => r.kind === 'visit' && r.ashaId === ashaId && !isSetAside(r)).map((r) => checkOf(r.id, r.data.visitDate, r)),
         women: summariseWomen(all),
         messages: all.filter((r) => r.kind === 'message' && r.ashaId === ashaId).map(messageOut),
         at: new Date().toISOString(),
@@ -278,7 +313,7 @@ export async function handleRegistry(req: ApiRequest, env: RegistryEnv): Promise
         const choice = body.choice === 'kept_earlier' ? 'kept_earlier' : 'kept_latest'
         for (const id of setAside) {
           const v = await registry.get(id)
-          if (v?.kind === 'visit' && v.anmId === anmId) await registry.update(id, { review: { setAsideAt: now, setAsideBy: anmId } })
+          if (v?.kind === 'visit' && v.anmId === anmId) await registry.update(id, { review: withSetAside(v.review, now, anmId) })
         }
         if (ownWoman && latestId) await registry.update(ownWoman.id, { data: { resolved: { visitId: latestId, choice, at: now, by: anmId } } })
         return json(200, { ok: true })
@@ -286,7 +321,7 @@ export async function handleRegistry(req: ApiRequest, env: RegistryEnv): Promise
       if (action === 'restore') {
         for (const id of ids(body.visitIds)) {
           const v = await registry.get(id)
-          if (v?.kind === 'visit' && v.anmId === anmId) await registry.update(id, { review: null })
+          if (v?.kind === 'visit' && v.anmId === anmId) await registry.update(id, { review: withoutSetAside(v.review) })
         }
         if (ownWoman) await registry.update(ownWoman.id, { data: { resolved: null } })
         return json(200, { ok: true })
@@ -295,28 +330,34 @@ export async function handleRegistry(req: ApiRequest, env: RegistryEnv): Promise
         const toAshaId = str(body.toAshaId)
         const note = text(body.text, 1000)
         if (!toAshaId || !note?.trim()) return json(400, { error: 'bad-request' })
-        const id = `M${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-        await registry.upsert([
-          {
-            id,
-            kind: 'message',
-            ashaId: toAshaId,
-            anmId,
-            updatedAt: now,
-            data: {
-              text: note.trim(),
-              beneficiaryId: womanId,
-              womanName: text(body.womanName, 80),
-              visitId: str(body.visitId),
-              findings: Array.isArray(body.findings) ? (body.findings as unknown[]).slice(0, 12) : [],
-              fromId: anmId,
-              createdAt: now,
-              reply: null,
-              readAt: null,
-            },
-          },
-        ])
+        const id = await postNote(
+          registry,
+          { anmId, toAshaId, text: note.trim(), beneficiaryId: womanId, womanName: text(body.womanName, 80), visitId: str(body.visitId), findings: Array.isArray(body.findings) ? (body.findings as unknown[]) : [] },
+          now,
+        )
         return json(200, { ok: true, id })
+      }
+      if (action === 'verify') {
+        // the check is on the copy the register holds now: if the ASHA's copy changes, the tick drops by itself
+        let n = 0
+        for (const id of ids(body.visitIds)) {
+          const v = await registry.get(id)
+          if (v?.kind !== 'visit' || v.anmId !== anmId) continue
+          await registry.update(id, { review: withVerified(v.review, now, anmId, v.updatedAt) })
+          n++
+        }
+        return json(200, { ok: true, verified: n })
+      }
+      if (action === 'sendBack') {
+        const visitId = str(body.visitId)
+        const note = text(body.note, 1000)?.trim()
+        const v = visitId ? await registry.get(visitId) : null
+        if (!v || v.kind !== 'visit' || v.anmId !== anmId || !v.ashaId || !note) return json(400, { error: 'bad-request' })
+        await registry.update(v.id, { review: withSentBack(v.review, now, anmId, note, v.updatedAt) })
+        // the note reaches her bell like any other
+        const beneficiaryId = bid(v.data.beneficiaryId)
+        const noteId = await postNote(registry, { anmId, toAshaId: v.ashaId, text: note, beneficiaryId, womanName: text(v.data.spokenName, 80), visitId: v.id }, now)
+        return json(200, { ok: true, id: noteId })
       }
       return json(400, { error: 'unknown action' })
     } catch (e) {
