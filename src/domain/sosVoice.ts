@@ -111,6 +111,7 @@ export function sosStepFromSpeech(text: string): SosSpeech | null {
   if (REACH.test(t) && (facility || HOSPITAL.test(t) || !vehicle)) return facility ? { step: 'reached', facility } : { step: 'reached' }
   if (vehicle && ARRIVE.test(t)) return { step: 'arrived' }
   // last: a step named in the same breath is the more specific news
-  if (OVER.test(t) && !/[0-9०-९]/.test(t)) return { over: true }
+  // a number means she is answering the visit; a negation ("sab theek nahi hai") means the opposite of over
+  if (OVER.test(t) && !/[0-9०-९]/.test(t) && !/(?:^| )(?:no|not|nahi|nahin|nhi|never|नहीं|नाही)(?: |$)/.test(t)) return { over: true }
   return null
 }

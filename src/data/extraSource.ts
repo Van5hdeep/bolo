@@ -219,6 +219,15 @@ export const en = {
   'sos.sim.assigned': 'Ambulance assigned · Driver: (demo) · Arriving in about {n} min',
   'sos.sim.due': 'Ambulance assigned · Driver: (demo) · Should be arriving now',
   'sos.sim.hint': 'When 108 shares tracking, this fills in by itself. The demo clock runs fast: 1 minute here is 12.',
+  'tri.ask': 'What is happening to her? Say it, or tap one:',
+  'tri.bleeding': 'Bleeding',
+  'tri.fits': 'Fits',
+  'tri.fever': 'Fever',
+  'tri.fainted': 'Fainted',
+  'tri.pain': 'Severe pain',
+  'tri.breath': 'Breathing trouble',
+  'tri.baby': 'Baby not moving',
+  'tri.water': 'Water leaking',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -382,4 +391,13 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'sos.sim.assigned': 'एम्बुलेंस तय · ड्राइवर: (डेमो) · लगभग {n} मिनट में पहुँचेगी',
   'sos.sim.due': 'एम्बुलेंस तय · ड्राइवर: (डेमो) · अब पहुँचनी चाहिए',
   'sos.sim.hint': 'जब 108 ट्रैकिंग देगा, यह अपने आप भर जाएगा। डेमो की घड़ी तेज़ है: यहाँ 1 मिनट यानी 12।',
+  'tri.ask': 'उन्हें क्या हो रहा है? बोलिए, या एक दबाइए:',
+  'tri.bleeding': 'खून आ रहा है',
+  'tri.fits': 'दौरे',
+  'tri.fever': 'बुखार',
+  'tri.fainted': 'बेहोश',
+  'tri.pain': 'तेज़ दर्द',
+  'tri.breath': 'साँस की तकलीफ़',
+  'tri.baby': 'बच्चा नहीं हिल रहा',
+  'tri.water': 'पानी आ रहा है',
 }

@@ -538,5 +538,14 @@
   "sym.preterm_labour": "प्रसूतीच्या कळा",
   "sym.chest_pain": "छातीत दुखणे",
   "sym.abdominal_pain_mild": "पोटदुखी",
-  "sym.dizziness": "चक्कर"
+  "sym.dizziness": "चक्कर",
+  "tri.ask": "तिला काय होत आहे? सांगा, किंवा एक दाबा:",
+  "tri.bleeding": "रक्तस्राव",
+  "tri.fits": "झटके",
+  "tri.fever": "ताप",
+  "tri.fainted": "बेशुद्ध",
+  "tri.pain": "तीव्र वेदना",
+  "tri.breath": "श्वासाचा त्रास",
+  "tri.baby": "बाळ हलत नाही",
+  "tri.water": "पाणी जात आहे"
 }

@@ -227,6 +227,15 @@ export const SYMPTOM_PHRASES: Array<[Symptom, string[]]> = [
   ],
 ]
 
+/**
+ * A vague worry, not yet a symptom: the app asks one question ("What is happening to her?") and shows the danger-sign chips.
+ * Matched as whole phrases, so "tabiyat theek nahi" is a concern, not a negated "theek".
+ */
+export const CONCERN_PHRASES = N([
+  'bimar', 'beemar', 'tabiyat kharab', 'tabiyat theek nahi', 'theek nahi lag raha', 'achha nahi lag raha', 'sab theek nahi', 'unwell', 'not feeling well', 'feeling sick',
+  'बीमार', 'तबीयत खराब', 'तबीयत ठीक नहीं', 'ठीक नहीं लग रहा', 'सब ठीक नहीं', 'बरं नाही', 'आजारी', 'बरे वाटत नाही', 'तब्येत बरी नाही',
+])
+
 /** Words that end a spoken name. */
 export const NAME_STOP_WORDS = new Set(
   N([

@@ -92,7 +92,8 @@ export function findSymptoms(text: string, table: Array<[Symptom, string[]]>): S
     // "none" is itself a way of saying nothing is wrong ("koi dikkat nahi")
     const hit = phrases.some((p) =>
       occurrences(tokens, p).some((h) => {
-        if (sym === 'none') return true
+        // "sab theek nahi" is the opposite of "sab theek"; a phrase that already ends in the negation ("koi dikkat nahi") is not touched
+        if (sym === 'none') return NEGATIONS.includes(tokens[h.end - 1]) || !NEGATIONS.includes(tokens[h.end] ?? '')
         if (sym === 'preterm_labour' && h.start > 0 && NOT_LABOUR_BEFORE.has(tokens[h.start - 1])) return false
         return !negated(tokens, h)
       }),

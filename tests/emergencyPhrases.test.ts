@@ -171,3 +171,89 @@ describe('every code has its words, in every language', () => {
     }
   })
 })
+
+// ---------------------------------------------------------------- step 3: a vague worry asks one question
+
+import { quickReplies } from '../src/engine/quickReplies'
+import { sosStepFromSpeech } from '../src/domain/sosVoice'
+
+describe('the parser flags a vague worry, and only a worry', () => {
+  it.each(['tabiyat kharab hai', 'bimar hai', 'unwell', 'not feeling well', 'theek nahi lag raha', 'sab theek nahi hai', 'तबीयत खराब है', 'बीमार', 'बरं नाही', 'आजारी आहे'])('%s', (text) => {
+    const r = parse(text, { allowName: false })
+    expect(r.concern).toBe(true)
+    expect(r.symptoms ?? []).toEqual([])
+  })
+  it('"sab theek nahi" is not "no complaints"; "sab theek hai" still is', () => {
+    expect(parse('sab theek nahi hai', { allowName: false }).symptoms ?? []).toEqual([])
+    expect(parse('sab theek hai', { allowName: false }).symptoms).toEqual(['none'])
+    expect(parse('sab theek hai', { allowName: false }).concern).toBeUndefined()
+  })
+  it('it is not taken for her name', () => {
+    expect(parse('tabiyat kharab hai', { allowName: true }).name).toBeUndefined()
+    expect(parse('bimar hai', { allowName: true }).name).toBeUndefined()
+  })
+  it('a sign named in the same breath is not a vague worry to ask about', () => {
+    expect(parse('tabiyat kharab hai, khoon aa raha hai', { allowName: false }).symptoms).toEqual(['bleeding'])
+  })
+})
+
+describe('the conversation asks what is happening', () => {
+  const visitAt = () => {
+    let r = step(initialState('en', false), { type: 'NEW_VISIT' }, [])
+    r = step(r.state, { type: 'UTTERANCE', text: 'Sunita Devi ward 4 seventh month', channel: 'typed' }, [])
+    return r
+  }
+  const say = (r: ReturnType<typeof visitAt>, text: string) => step(r.state, { type: 'UTTERANCE', text, channel: 'typed' }, [])
+
+  it('tabiyat kharab hai: the question, the chips, the old question afterwards, and no emergency', () => {
+    const before = visitAt()
+    const r = say(before, 'tabiyat kharab hai')
+    expect(r.say).toContain('What is happening to her?')
+    expect(r.say).toContain('BP') // the question she was on is asked again
+    expect(r.state.asking).toBe(before.state.asking)
+    expect(r.state.triage).toBe(true)
+    expect(r.state.visit.referral.needed).toBe(false)
+    expect(quickReplies(r.state).map((c) => c.label)).toEqual(['Bleeding', 'Fits', 'Fever', 'Fainted', 'Severe pain', 'Breathing trouble', 'Baby not moving', 'Water leaking'])
+  })
+
+  it('tapping Fainted raises the emergency', () => {
+    const r1 = say(visitAt(), 'tabiyat kharab hai')
+    const chip = quickReplies(r1.state).find((c) => c.label === 'Fainted')
+    const r2 = say(r1, chip?.text ?? '')
+    expect(r2.state.triage).toBeUndefined()
+    expect(emergencyLevel(r2.state.visit.referral.reasons)).toBe('now')
+  })
+
+  it.each(['Bleeding', 'Fits', 'Fever', 'Severe pain', 'Breathing trouble', 'Baby not moving', 'Water leaking'])('the %s chip is a sign the rules read', (label) => {
+    const r1 = say(visitAt(), 'tabiyat kharab hai')
+    const chip = quickReplies(r1.state).find((c) => c.label === label)
+    const r2 = say(r1, chip?.text ?? '')
+    expect(r2.state.visit.referral.needed, label).toBe(true)
+  })
+
+  it('a sign said together with the worry goes straight to the emergency, without the question', () => {
+    const r = say(visitAt(), 'tabiyat kharab hai, khoon aa raha hai')
+    expect(r.say).not.toContain('What is happening to her?')
+    expect(emergencyLevel(r.state.visit.referral.reasons)).toBe('now')
+    expect(r.state.triage).toBeUndefined()
+  })
+
+  it('answering normally afterwards drops the chips', () => {
+    const r2 = say(say(visitAt(), 'tabiyat kharab hai'), 'BP 110 by 70')
+    expect(r2.state.triage).toBeUndefined()
+    expect(quickReplies(r2.state).some((c) => c.label === 'Bleeding')).toBe(false)
+  })
+
+  it('at the name question it asks too, and the name stays empty', () => {
+    const start = step(initialState('en', false), { type: 'NEW_VISIT' }, [])
+    const r = say(start, 'bimar hai')
+    expect(r.say).toContain('What is happening to her?')
+    expect(r.state.visit.spokenName).toBeNull()
+  })
+})
+
+describe('an open emergency: "nothing is fine" is not "it is over"', () => {
+  it('sab theek nahi hai', () => expect(sosStepFromSpeech('sab theek nahi hai')).toBeNull())
+  it('bleeding has not stopped', () => expect(sosStepFromSpeech('bleeding has not stopped')).toBeNull())
+  it('sab theek hai is still over', () => expect(sosStepFromSpeech('sab theek hai')).toEqual({ over: true }))
+})

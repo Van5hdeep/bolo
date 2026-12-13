@@ -215,6 +215,8 @@ export interface Extracted {
   from?: SourceKind
   /** the AI service was asked and did not answer (busy, out of quota): only the basic reading is here */
   aiFailed?: boolean
+  /** she said something is wrong without saying what ("tabiyat kharab"): the app asks what is happening */
+  concern?: boolean
 }
 
 export type Asking =
@@ -262,6 +264,8 @@ export interface EngineState {
   recheck: Array<'bp' | 'hb'>
   /** the "anything else to add?" question has been asked for this visit */
   extraAsked: boolean
+  /** a vague worry was just said: the danger-sign chips are showing (until she says the next thing) */
+  triage?: boolean
   /** a woman who belongs to another ASHA, waiting for "covering" or "different woman" */
   otherAsha: Woman | null
   /** her latest visit before this one, to check the new one against */

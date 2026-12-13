@@ -19,6 +19,7 @@ import {
   YES_WORDS,
 } from '../data/glossary'
 import { ifaText, reasonText, symptomText, t, ttText } from '../data/prompts'
+import { tx } from '../data/uiExtra'
 import type { PromptKey } from '../data/prompts'
 import { FIELD_LABEL } from '../data/fieldLabels'
 import { bmiOf } from '../domain/bmi'
@@ -329,6 +330,8 @@ function advance(s: EngineState, say: string[]): StepResult {
   // a new danger sign is said first, whatever else she was answering
   if (fresh.length) say.unshift(t(lang, emergencyLevel(fresh) === 'now' ? 'dangerNow' : 'danger', { reason: fresh.map((c) => reasonText(lang, c)).join(', ') }))
   s.warned = [...stillActive, ...fresh]
+  const triage = s.triage && !fresh.length
+  if (!triage) delete s.triage
 
   s.phase = 'ASKING'
   if (s.candidates.length) {
@@ -365,6 +368,8 @@ function advance(s: EngineState, say: string[]): StepResult {
       say.push(t(lang, 'readback', { summary: summarize(s) }))
     }
   }
+  // a vague worry: one question about what is happening, then the question she was on
+  if (triage) say.splice(Math.max(0, say.length - 1), 0, tx(lang, 'tri.ask'))
   return respond(s, say)
 }
 
@@ -445,6 +450,16 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
     s.lang = replyLanguage(s.lang, ev.text, { detected: ev.detectedLang, llm: ex.language })
   }
   const lang = s.lang
+
+  // "tabiyat kharab": a worry with no sign named. Ask what is happening (chips follow), then the question she was on.
+  // The flag lasts until she says the next thing. It is not an emergency by itself.
+  delete s.triage
+  if (ex.concern && !(ex.symptoms ?? []).some((x) => x !== 'none')) {
+    s.triage = true
+    if (!hasVisitFields(ex) && !ex.name && ex.ward == null && !idle) {
+      return respond(s, [tx(lang, 'tri.ask'), s.lastSay], { remember: false })
+    }
+  }
 
   // Global commands (short utterances only, so a long sentence is never mistaken for one)
   if (wordCount(flat) <= 5 && !hasVisitFields(ex)) {

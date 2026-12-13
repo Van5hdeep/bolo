@@ -19,6 +19,7 @@ import {
   WARD_WORDS,
   YES_WORDS,
   CANCEL_WORDS,
+  CONCERN_PHRASES,
   REPEAT_WORDS,
 } from '../data/glossary'
 import { wordsToDigits } from '../data/numbers'
@@ -80,7 +81,7 @@ const WEIGHT_KW_RE = alt(WEIGHT_KEYWORDS)
 
 /** First words of symptom phrases: a spoken name must not start with one of these. */
 const SYMPTOM_FIRST_WORDS = new Set(
-  SYMPTOM_PHRASES.flatMap(([, ps]) => ps.map((p) => p.replace(/\*$/, '').split(' ')[0])),
+  [...SYMPTOM_PHRASES.flatMap(([, ps]) => ps), ...CONCERN_PHRASES].map((p) => p.replace(/\*$/, '').split(' ')[0]),
 )
 const NOT_A_NAME_WORDS = [...YES_WORDS, ...NO_WORDS, ...REPEAT_WORDS, ...CANCEL_WORDS]
 
@@ -335,11 +336,14 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
   // ---- symptoms
   // a symptom that is negated ("no bleeding", "bukhar nahi hai") is not one; commas stay so a negation does not cross a clause
   const found: Symptom[] = findSymptoms(work, SYMPTOM_PHRASES)
+  // a worry said in the same breath ("sab theek nahi") is not "no complaints"
+  const concern = hasAny(noCommas(work), CONCERN_PHRASES)
+  if (concern) out.concern = true
   const real = found.filter((s) => s !== 'none')
   if (real.length) {
     out.symptoms = real
     conf.symptoms = 0.7
-  } else if (found.includes('none')) {
+  } else if (found.includes('none') && !concern) {
     out.symptoms = ['none']
     conf.symptoms = 0.7
   }
