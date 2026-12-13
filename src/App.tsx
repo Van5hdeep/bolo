@@ -22,11 +22,13 @@ import { refreshPending, syncNow } from './store/sync'
 import { listNotes, mergeRegister, onSharedChange, sharedWomen } from './store/shared'
 import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
-import { SosCard, SosOffer, stepLabel } from './components/SosCard'
+import { facilityLabel, outcomeLabel, SosCard, SosOffer, stepLabel } from './components/SosCard'
 import { tx } from './data/uiExtra'
 import { emergencyLevel, SOS_STEPS } from './domain/emergency'
 import type { EmergencyLevel } from './domain/emergency'
-import { listSos, onSosChange, raiseSos } from './store/sos'
+import { sosStepFromSpeech } from './domain/sosVoice'
+import type { SosSpeech } from './domain/sosVoice'
+import { listSos, onSosChange, openSos, raiseSos, updateSos } from './store/sos'
 import type { DemoUser } from './data/demoUsers'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
@@ -188,6 +190,32 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
     void syncNow()
   }
 
+  /**
+   * A status line said or typed while an emergency is open ("ambulance aa gayi", "PHC pahunch gaye",
+   * "bharti ho gayi"): marked on that emergency's card, never sent to the visit. Returns true if it was one.
+   */
+  const applySosSpeech = (heard: string, lang: Lang): boolean => {
+    const said: SosSpeech | null = sosStepFromSpeech(heard)
+    if (!said) return false
+    // the open emergency for the woman in this visit, else the only open one
+    const open = openSos()
+    const bid = engineRef.current.visit.beneficiaryId
+    const forHer = bid ? open.filter((s) => s.beneficiaryId === bid) : []
+    const ev = forHer.length === 1 ? forHer[0] : open.length === 1 ? open[0] : null
+    if (!ev) return false
+    if (said.outcome) {
+      updateSos(ev.id, { outcome: said.outcome, closedAt: new Date().toISOString() })
+      reply(tx(lang, 'sos.closed', { outcome: outcomeLabel(lang, said.outcome) }), lang)
+    } else if (said.step) {
+      updateSos(ev.id, said.step === 'reached' && said.facility ? { step: 'reached', facility: said.facility } : { step: said.step })
+      const label = said.step === 'reached' && said.facility ? `${stepLabel(lang, 'reached')} (${facilityLabel(lang, said.facility)})` : stepLabel(lang, said.step)
+      reply(tx(lang, 'sos.chat.step', { step: label }), lang)
+    }
+    refreshPending()
+    void syncNow()
+    return true
+  }
+
   const declineSos = (m: Message) => {
     setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, used: true } : x)))
     if (m.level === 'today') reply(tx(engineRef.current.lang, 'sos.phcTodayNoted'), engineRef.current.lang)
@@ -280,6 +308,8 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
       const cur = engineRef.current
       const heard = text.trim()
       if (heard) push('her', heard, cur.lang)
+      // a status for an open emergency goes to its card, not to the visit (and needs no AI helper)
+      if (heard && applySosSpeech(heard, cur.lang)) return
       const extracted = heard ? await extract(heard, extractContext(cur), { llm: healthRef.current.llm, formLang: uiRef.current }) : undefined
       // the AI helper was asked and could not answer: say so, so a half-filled form is not a mystery
       setNotice(extracted?.aiFailed && healthRef.current.llm ? t(uiRef.current, 'ui.aiBusy') : null)

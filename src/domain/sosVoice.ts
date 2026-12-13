@@ -1,0 +1,103 @@
+/**
+ * Status updates for an open emergency, said aloud or typed: "ambulance aa gayi", "PHC pahunch gaye",
+ * "bharti ho gayi". Pure and rule-based (no AI), in English, Hindi (Devanagari and Latin letters) and Marathi.
+ * Anything that is not clearly a status line gives null, so it goes on to the visit as usual.
+ */
+import type { Facility, Outcome, SosStep } from './emergency'
+
+export interface SosSpeech {
+  step?: SosStep
+  /** only with step 'reached', when a facility was named */
+  facility?: Facility
+  outcome?: Outcome
+}
+
+const norm = (t: string) =>
+  t
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/[.,!?;:"'’()\-–—]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Latin words are matched between spaces, so "ali" is not found inside "normal". */
+const w = (alternatives: string) => new RegExp(`(?:^| )(?:${alternatives})(?: |$)`)
+
+const OUTCOMES: Array<[Outcome, RegExp]> = [
+  ['admitted', /(?:^| )(?:bharti|bharati|admit|admitted)(?: |$)|भर्ती|दाखल/],
+  [
+    'delivered',
+    /(?:^| )(?:delivered|(?:prasav|pasav|prasavam|baby|bachcha|bacha|delivery) (?:ho ?gay[aeiu]|ho ?gai|hua|hui))(?: |$)|प्रसव ?(?:हो ?गया|हो ?गई|झाले|झाली)|बच्चा हो गया|बाळ झाले|डिलिव्हरी झाली/,
+  ],
+  ['referred_higher', /(?:^| )(?:bade hospital|badi hospital|refer(?:red)? (?:to )?(?:higher|bigger|district)|bigger hospital)(?: |$)|बड़े अस्पताल|मोठ्या रुग्णालय/],
+  ['sent_home', /(?:^| )(?:ghar bhej|sent home|treated and sent home)|घर भेज|घरी पाठ/],
+]
+
+const SEEN = new RegExp(
+  [
+    w('(?:doctor|dr|daktar|dactar|doctar) (?:ne )?(?:dekha|dekh liya|dekhi|seen)'),
+    w('seen by (?:the )?(?:doctor|dr)'),
+    w('doctor (?:saw|has seen|examined)'),
+    /डॉक्टर ने (?:देखा|देख लिया)|डाक्टर ने देखा|डॉक्टरांनी (?:पाहिले|पाहिलं|तपासले|तपासलं)|डॉक्टरने (?:पाहिले|तपासले)/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+)
+
+const LEFT = new RegExp(
+  [
+    w('(?:ghar se )?nikal ?(?:gay[ie]|gai|pade|chuke)'),
+    w('nikle|nighalo|nighale|nighalo'),
+    w('left for (?:the )?(?:hospital|phc|chc|home)|leaving for (?:the )?(?:hospital|phc|chc)|started for (?:the )?(?:hospital|phc|chc)'),
+    /निकल ?(?:गए|गये|गई|पड़े|चुके)|निकले|निघालो|निघाले|निघालो/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+)
+
+const REACH = new RegExp(
+  [w('pahunch|pahuch|pahunche|pohoch|pohochlo|pochlo|reached|reach'), /पहुँच|पहुंच|पोहोचलो|पोहोचले|पोहचलो|पोचलो|पोचले/]
+    .map((r) => r.source)
+    .join('|'),
+)
+
+/** the thing that arrived is the ambulance or the help, not us */
+const VEHICLE = new RegExp(
+  [w('ambulance|ambulence|ambulans|gaadi|gadi|gaari|vehicle|help|108|102'), /एम्बुलेंस|एंबुलेंस|एम्बुलेन्स|गाड़ी|गाडी|रुग्णवाहिका|अ[ॅॉ]म्ब्युलन्स|मदद/]
+    .map((r) => r.source)
+    .join('|'),
+)
+const ARRIVE = new RegExp(
+  [
+    w('aa ?gay[ie]|aa ?gai|aagay[ie]|aagai|aayi|aai|aali|ali|arrived|came|here|pahunch ?gay[ie]|pahuch ?gay[ie]|pohochli|pahunchi'),
+    /आ ?गई|आ ?गयी|आ ?गया|आई|आली|आले|पहुँच ?गई|पहुंच ?गई|पहुँच ?गयी|पहुंच ?गयी|पोहोचली|पोहचली|पोचली/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+)
+
+const FACILITIES: Array<[Facility, RegExp]> = [
+  ['phc', /(?:^| )phc(?: |$)|पीएचसी|पी एच सी|प्राथमिक आरोग्य/],
+  ['chc', /(?:^| )chc(?: |$)|सीएचसी|सी एच सी/],
+  ['fru', /(?:^| )fru(?: |$)|एफआरयू/],
+  ['district', /district|(?:^| )zil+a(?: |$)|(?:^| )jila(?: |$)|जिला|जिल्हा/],
+  ['private', /private|(?:^| )nij+i+(?: |$)|निजी|खाजगी|खासगी/],
+]
+const HOSPITAL = /hospital|aspatal|aspataal|अस्पताल|रुग्णालय|दवाखाना/
+
+export function sosStepFromSpeech(text: string): SosSpeech | null {
+  const t = norm(text)
+  if (!t) return null
+
+  for (const [outcome, re] of OUTCOMES) if (re.test(t)) return { outcome }
+  if (SEEN.test(t)) return { step: 'seen' }
+  if (LEFT.test(t)) return { step: 'left' }
+
+  const facility = FACILITIES.find(([, re]) => re.test(t))?.[0]
+  const vehicle = VEHICLE.test(t)
+  // "ambulance pahunch gayi" is the ambulance arriving; "PHC pahunch gaye" is us reaching it
+  if (vehicle && ARRIVE.test(t) && !facility && !HOSPITAL.test(t)) return { step: 'arrived' }
+  if (REACH.test(t) && (facility || HOSPITAL.test(t) || !vehicle)) return facility ? { step: 'reached', facility } : { step: 'reached' }
+  if (vehicle && ARRIVE.test(t)) return { step: 'arrived' }
+  return null
+}
