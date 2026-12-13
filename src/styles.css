@@ -2662,3 +2662,72 @@ select {
 .sos-dash > p {
   margin: 0;
 }
+
+/* ANM: verify or send back a visit */
+.verify-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 12px;
+}
+.check-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.check-form {
+  display: grid;
+  gap: 6px;
+  min-width: 220px;
+}
+.check-form textarea {
+  width: 100%;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+}
+.check-sent {
+  display: block;
+  max-width: 260px;
+}
+
+/* the ANM's check, as the ASHA sees it */
+.check-lines {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.check-line {
+  margin: 0;
+  font-weight: 600;
+}
+button.check-line {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-tint);
+  color: var(--warn);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.log-check {
+  font-weight: 600;
+}
+.log-check.ok {
+  color: var(--ok);
+}
+.log-check.back {
+  color: var(--warn);
+}
+.flagpill.ok {
+  background: var(--ok-tint);
+  color: var(--ok);
+}

@@ -1,4 +1,6 @@
 import { reasonText, riskText, t } from '../data/prompts'
+import { tx } from '../data/uiExtra'
+import type { CheckSummary } from '../domain/verify'
 import type { Stats } from '../domain/stats'
 import type { Lang } from '../domain/types'
 import { fmtDay } from './visitRows'
@@ -7,6 +9,25 @@ interface Props {
   stats: Stats
   lang: Lang
   onOpenSaved: () => void
+  /** the ANM's check of her visits: this month's count, verified, and any sent back */
+  checks?: CheckSummary
+  /** the notes (a sent-back visit's note arrives there) */
+  onOpenInbox?: () => void
+}
+
+/** "This month: n visits · v verified by ANM", and a line for any sent back. Shown even before she has saved a visit on this phone. */
+function CheckLines({ checks, lang, onOpenInbox }: { checks?: CheckSummary; lang: Lang; onOpenInbox?: () => void }) {
+  if (!checks || (checks.visits === 0 && checks.sentBack === 0)) return null
+  return (
+    <div className="check-lines">
+      <p className="check-line">{tx(lang, 'dash.checked', { n: checks.visits, v: checks.verified })}</p>
+      {checks.sentBack > 0 && (
+        <button type="button" className="check-line sent-back" onClick={onOpenInbox}>
+          ! {tx(lang, 'dash.sentBack', { n: checks.sentBack })}
+        </button>
+      )}
+    </div>
+  )
 }
 
 function Tile({ label, value, sub, tone }: { label: string; value: string | number; sub?: string; tone?: 'danger' | 'warn' }) {
@@ -27,7 +48,7 @@ const reasonOrRisk = (lang: Lang, code: string) =>
     ? reasonText(lang, code)
     : riskText(lang, code)
 
-export function Dashboard({ stats, lang, onOpenSaved }: Props) {
+export function Dashboard({ stats, lang, onOpenSaved, checks, onOpenInbox }: Props) {
   const { thisMonth: m } = stats
   const pct = stats.submissionRate == null ? 0 : Math.round(stats.submissionRate * 100)
   const maxDay = Math.max(1, ...stats.last7.map((d) => d.count))
@@ -37,6 +58,7 @@ export function Dashboard({ stats, lang, onOpenSaved }: Props) {
     return (
       <section className="dashboard" aria-label={t(lang, 'ui.dash.title')}>
         <h1 className="saved-title">{t(lang, 'ui.dash.title')}</h1>
+        <CheckLines checks={checks} lang={lang} onOpenInbox={onOpenInbox} />
         <p className="saved-empty">{t(lang, 'ui.dash.empty')}</p>
       </section>
     )
@@ -50,6 +72,8 @@ export function Dashboard({ stats, lang, onOpenSaved }: Props) {
           {t(lang, 'ui.navSaved')}
         </button>
       </header>
+
+      <CheckLines checks={checks} lang={lang} onOpenInbox={onOpenInbox} />
 
       <h2 className="section-title">{t(lang, 'ui.dash.month')}</h2>
       <div className="tiles">

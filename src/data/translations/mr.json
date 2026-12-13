@@ -498,5 +498,18 @@
   "sos.closeNo": "नाही, चालू ठेवा",
   "sos.closeKept": "ठीक आहे, आणीबाणी चालू राहील.",
   "sos.resume": "आता भेटीकडे परत.",
-  "sos.dash.only": "आणीबाणी सुरू आहे. ती हाताळल्यानंतर तुमचा डॅशबोर्ड परत येईल."
+  "sos.dash.only": "आणीबाणी सुरू आहे. ती हाताळल्यानंतर तुमचा डॅशबोर्ड परत येईल.",
+  "anm.col.check": "तपासणी",
+  "anm.verify": "पडताळा",
+  "anm.sendBack": "परत पाठवा",
+  "anm.verified": "पडताळले {time}",
+  "anm.verifiedShort": "पडताळले",
+  "anm.sentBackShort": "परत पाठवले",
+  "anm.verifyAll": "सर्व स्वच्छ भेटी पडताळा ({n})",
+  "anm.verifyAllHint": "ज्या भेटींमध्ये काही सोडवायचे आहे त्या तुम्ही स्वतः तपासा.",
+  "anm.sendBackFor": "{name} ने काय तपासावे?",
+  "chk.verified": "✓ ANM ने पडताळले",
+  "chk.sentBack": "ANM ने परत पाठवले: {note}",
+  "dash.checked": "या महिन्यात: {n} भेटी · {v} ANM ने पडताळल्या",
+  "dash.sentBack": "{n} ANM ने परत पाठवल्या: पाहण्यासाठी दाबा"
 }

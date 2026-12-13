@@ -12,6 +12,7 @@ import { localeOf } from '../engine/language'
 import type { AnmNote, SharedWoman } from '../store/shared'
 import type { SosEvent } from '../store/sos'
 import type { SavedVisit } from '../store/visits'
+import type { VisitCheck } from '../domain/verify'
 import { facilityLabel, outcomeLabel, stepLabel } from './SosCard'
 import { fmtDay } from './visitRows'
 
@@ -24,6 +25,8 @@ interface Props {
   sos: SosEvent[]
   notes: AnmNote[]
   shared: SharedWoman[]
+  /** the ANM's check of each visit, by visit id */
+  checks?: Record<string, VisitCheck>
   /** start a visit with this woman already chosen */
   onNewVisit: (w: Woman) => void
 }
@@ -55,7 +58,7 @@ function Chips({ row, lang }: { row: LogRow; lang: Lang }) {
   )
 }
 
-function VisitItem({ item, lang }: { item: Extract<TimelineItem, { type: 'visit' }>; lang: Lang }) {
+function VisitItem({ item, lang, check }: { item: Extract<TimelineItem, { type: 'visit' }>; lang: Lang; check?: VisitCheck }) {
   const v = item.visit
   const who = item.byMe ? tx(lang, 'log.byYou') : (userById(item.ashaId ?? '')?.name ?? item.ashaId ?? '')
   const bmi = bmiOf(typeof v.weightKg === 'number' ? v.weightKg : null, typeof v.heightCm === 'number' ? v.heightCm : null)
@@ -79,6 +82,8 @@ function VisitItem({ item, lang }: { item: Extract<TimelineItem, { type: 'visit'
           ))}
         </p>
       )}
+      {check?.verified && <p className="log-check ok">{tx(lang, 'chk.verified')}</p>}
+      {check?.sentBack && <p className="log-check back">{tx(lang, 'chk.sentBack', { note: check.sentBack.note })}</p>}
       {signs.length > 0 && (
         <p className="log-signs">
           <b>{tx(lang, 'log.signs')}:</b> {signs.join(', ')}
@@ -133,7 +138,7 @@ function NoteItem({ n, lang }: { n: AnmNote; lang: Lang }) {
   )
 }
 
-export function Logbook({ lang, me, register, visits, sos, notes, shared, onNewVisit }: Props) {
+export function Logbook({ lang, me, register, visits, sos, notes, shared, checks = {}, onNewVisit }: Props) {
   const [filter, setFilter] = useState<LogFilter>('all')
   const [openId, setOpenId] = useState<string | null>(null)
   const rows = useMemo(() => logbookRows(register, visits, sos, notes), [register, visits, sos, notes])
@@ -187,7 +192,7 @@ export function Logbook({ lang, me, register, visits, sos, notes, shared, onNewV
         <ol className="log-timeline">
           {timeline.map((it) =>
             it.type === 'visit' ? (
-              <VisitItem key={`v${it.at}${it.ashaId}`} item={it} lang={lang} />
+              <VisitItem key={`v${it.at}${it.ashaId}`} item={it} lang={lang} check={typeof it.visit.id === 'string' ? checks[it.visit.id] : undefined} />
             ) : it.type === 'sos' ? (
               <SosItem key={it.sos.id} s={it.sos} lang={lang} />
             ) : (

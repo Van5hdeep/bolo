@@ -2,10 +2,14 @@ import { useState } from 'react'
 import { t } from '../data/prompts'
 import type { Lang } from '../domain/types'
 import type { SavedVisit } from '../store/visits'
+import type { VisitCheck } from '../domain/verify'
+import { tx } from '../data/uiExtra'
 import { fmtDay, visitGroups } from './visitRows'
 
 interface Props {
   visits: SavedVisit[]
+  /** the ANM's check of each visit, by visit id */
+  checks?: Record<string, VisitCheck>
   lang: Lang
   onBack: () => void
   onSubmit: (ids: string[]) => void
@@ -35,7 +39,7 @@ function DeleteControl({ lang, onConfirm }: { lang: Lang; onConfirm: () => void 
   )
 }
 
-export function SavedVisits({ visits, lang, onBack, onSubmit, onDelete }: Props) {
+export function SavedVisits({ visits, checks = {}, lang, onBack, onSubmit, onDelete }: Props) {
   const [openId, setOpenId] = useState<string | null>(null)
   const open = visits.find((v) => v.id === openId) ?? null
   const pending = visits.filter((v) => v.status === 'saved')
@@ -104,6 +108,8 @@ export function SavedVisits({ visits, lang, onBack, onSubmit, onDelete }: Props)
                     </td>
                     <td>
                       <span className={`statuspill ${v.status}`}>{t(lang, v.status === 'submitted' ? 'ui.status.submitted' : 'ui.status.saved')}</span>
+                      {checks[v.id]?.verified && <span className="flagpill ok">{tx(lang, 'chk.verified')}</span>}
+                      {checks[v.id]?.sentBack && <span className="flagpill warn">{tx(lang, 'chk.sentBack', { note: checks[v.id]?.sentBack?.note ?? '' })}</span>}
                     </td>
                     <td className="r">
                       <DeleteControl

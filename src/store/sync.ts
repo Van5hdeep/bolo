@@ -9,6 +9,7 @@ import { markSosSynced, pendingSos } from './sos'
 import { markVisitsSynced, pendingVisits } from './visits'
 import { applySyncReply, outgoing } from './shared'
 import type { AnmNote, SharedWoman } from './shared'
+import type { VisitCheck } from '../domain/verify'
 
 const DEMO_OFFLINE_KEY = 'bolo.demo.offline'
 const EVERY_MS = 5000
@@ -83,6 +84,7 @@ interface SyncReply {
   acks: { id: string; ackAt: string; ackBy: string | null }[]
   women?: SharedWoman[]
   messages?: AnmNote[]
+  reviews?: VisitCheck[]
   at: string
 }
 
@@ -104,7 +106,7 @@ export async function syncNow(): Promise<boolean> {
     const reply = (await res.json()) as SyncReply
     markVisitsSynced(reply.visits ?? [], reply.at)
     markSosSynced(reply.sos ?? [], reply.acks ?? [])
-    applySyncReply(reply.women, reply.messages, out)
+    applySyncReply(reply.women, reply.messages, out, reply.reviews)
     set({ sending: false, failed: false, lastSyncAt: reply.at })
     refreshPending()
     return true

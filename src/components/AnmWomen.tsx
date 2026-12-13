@@ -7,7 +7,7 @@ import { DEMO_USERS, userById } from '../data/demoUsers'
 import { compareVisits, worstSeverity } from '../domain/compare'
 import type { ComparableVisit, Finding } from '../domain/compare'
 import type { Lang } from '../domain/types'
-import { isSetAside } from '../domain/verify'
+import { isClean, isSentBack, isSetAside, isVerified } from '../domain/verify'
 import type { Review } from '../domain/verify'
 
 export interface RegistryRecord {
@@ -130,6 +130,12 @@ export function AnmWomen({ records, user, lang, onChange }: { records: RegistryR
   const women = groupWomen(records)
   const visitCount = records.filter((r) => r.kind === 'visit').length
   const flagged = women.filter((w) => w.flag === 'conflict' || w.flag === 'check').length
+  // only the visits with nothing to resolve: a mismatch on a woman's latest visit has to be decided first
+  const cleanIds = women.flatMap((w) => w.active.filter((r, i) => isClean(i === 0 && w.flag !== 'resolved' ? w.findings : [], r)).map((r) => r.id))
+  const verifyAll = async () => {
+    await anm({ anmId: user.id, action: 'verify', visitIds: cleanIds })
+    onChange()
+  }
 
   return (
     <section className="anm-section" aria-labelledby="anm-visits">
@@ -138,6 +144,14 @@ export function AnmWomen({ records, user, lang, onChange }: { records: RegistryR
         <span className="muted anm-sub"> · {tx(lang, 'anm.visitCount', { n: visitCount })}</span>
         {flagged > 0 && <span className="pill danger anm-flagcount">! {tx(lang, 'anm.toCheck', { n: flagged })}</span>}
       </h2>
+      {women.length > 0 && (
+        <div className="verify-bar">
+          <button type="button" className="btn primary" disabled={cleanIds.length === 0} onClick={() => void verifyAll()}>
+            ✓ {tx(lang, 'anm.verifyAll', { n: cleanIds.length })}
+          </button>
+          <span className="muted small">{tx(lang, 'anm.verifyAllHint')}</span>
+        </div>
+      )}
       {women.length === 0 ? (
         <p className="muted">{tx(lang, 'anm.noVisits')}</p>
       ) : (
@@ -222,6 +236,8 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
         <td>
           <FlagPills d={last} lang={lang} />
           <MismatchPill w={w} lang={lang} />
+          {latest && isVerified(latest) && <span className="pill done">✓ {tx(lang, 'anm.verifiedShort')}</span>}
+          {latest && isSentBack(latest) && <span className="pill warn">{tx(lang, 'anm.sentBackShort')}</span>}
         </td>
         <td>
           <span className="count">{w.active.length}</span>
@@ -264,6 +280,7 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
                   <th scope="col">{tx(lang, 'anm.col.more')}</th>
                   <th scope="col">{tx(lang, 'anm.col.flag')}</th>
                   <th scope="col">{tx(lang, 'anm.col.received')}</th>
+                  <th scope="col">{tx(lang, 'anm.col.check')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -303,6 +320,7 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
                         )}
                       </td>
                       <td className="muted">{time(r.receivedAt, lang)}</td>
+                      <td>{aside ? <span className="muted">—</span> : <CheckCell r={r} womanName={w.name} lang={lang} act={act} />}</td>
                     </tr>
                   )
                 })}
@@ -312,6 +330,66 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
         </tr>
       )}
     </tbody>
+  )
+}
+
+/**
+ * The ANM's check of one visit, after the fact: Verify, or Send back with a note (which reaches the ASHA's bell).
+ * A change to the ASHA's copy makes the tick drop by itself (see domain/verify.ts).
+ */
+function CheckCell({ r, womanName, lang, act }: { r: RegistryRecord; womanName: string; lang: Lang; act: (b: Record<string, unknown>) => Promise<void> }) {
+  const [note, setNote] = useState<string | null>(null)
+  if (note !== null) {
+    return (
+      <form
+        className="check-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void act({ action: 'sendBack', visitId: r.id, note }).then(() => setNote(null))
+        }}
+      >
+        <label htmlFor={`back-${r.id}`} className="muted small">
+          {tx(lang, 'anm.sendBackFor', { name: ashaName(r.ashaId) })}
+        </label>
+        <textarea id={`back-${r.id}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} aria-label={`${tx(lang, 'anm.sendBack')}: ${womanName}`} />
+        <span className="check-actions">
+          <button type="submit" className="btn primary" disabled={!note.trim()}>
+            {tx(lang, 'anm.sendBack')}
+          </button>
+          <button type="button" className="btn quiet" onClick={() => setNote(null)}>
+            {tx(lang, 'anm.cancel')}
+          </button>
+        </span>
+      </form>
+    )
+  }
+  if (isVerified(r)) {
+    return (
+      <span className="check-actions">
+        <span className="pill done">✓ {tx(lang, 'anm.verified', { time: time(r.review?.verifiedAt, lang) })}</span>
+        <button type="button" className="btn quiet" onClick={() => setNote('')}>
+          {tx(lang, 'anm.sendBack')}
+        </button>
+      </span>
+    )
+  }
+  return (
+    <span className="check-actions">
+      {isSentBack(r) && (
+        <span className="check-sent">
+          <span className="pill warn">{tx(lang, 'anm.sentBackShort')}</span>
+          <span className="muted small"> {r.review?.sentBackNote}</span>
+        </span>
+      )}
+      <button type="button" className="btn" onClick={() => void act({ action: 'verify', visitIds: [r.id] })}>
+        ✓ {tx(lang, 'anm.verify')}
+      </button>
+      {!isSentBack(r) && (
+        <button type="button" className="btn quiet" onClick={() => setNote('')}>
+          {tx(lang, 'anm.sendBack')}
+        </button>
+      )}
+    </span>
   )
 }
 

@@ -106,7 +106,7 @@ export function filterCounts(rows: LogRow[]): Record<LogFilter, number> {
 // ---------- one woman's timeline
 
 export type TimelineItem =
-  | { type: 'visit'; at: string; visit: Partial<Visit> & { visitDate?: string }; byMe: boolean; ashaId: string | null }
+  | { type: 'visit'; at: string; visit: Partial<Visit> & { id?: string; visitDate?: string }; byMe: boolean; ashaId: string | null }
   | { type: 'sos'; at: string; sos: SosEvent }
   | { type: 'note'; at: string; note: AnmNote }
 

@@ -19,7 +19,8 @@ import { changedFields, quickReplies } from './engine/quickReplies'
 import { rememberLanguage, savedLanguage } from './store/language'
 import { deleteVisit, listVisits, onVisitsChange, saveVisit, submitVisits } from './store/visits'
 import { refreshPending, syncNow } from './store/sync'
-import { listNotes, mergeRegister, onSharedChange, sharedWomen } from './store/shared'
+import { listNotes, mergeRegister, onSharedChange, sharedWomen, visitChecks } from './store/shared'
+import { summariseChecks } from './domain/verify'
 import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
 import { facilityLabel, outcomeLabel, SosCard, SosCloseConfirm, SosOffer, stepLabel } from './components/SosCard'
@@ -82,6 +83,14 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
   const register = useMemo<Woman[]>(() => (user ? mergeRegister(buildRegister(saved), shared, user.id) : buildRegister(saved)), [saved, shared, user])
   const [notes, setNotes] = useState(listNotes)
   useEffect(() => onSharedChange(() => setNotes(listNotes())), [])
+  // the ANM's check of each of her visits, as the register holds them
+  const [checkList, setCheckList] = useState(visitChecks)
+  useEffect(() => onSharedChange(() => setCheckList(visitChecks())), [])
+  const checkById = useMemo(() => Object.fromEntries(checkList.map((c) => [c.id, c])), [checkList])
+  const checkSummary = useMemo(() => {
+    const d = new Date()
+    return summariseChecks(checkList, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+  }, [checkList])
   const registerRef = useRef(register)
   registerRef.current = register
   const stats = useMemo(() => computeStats(saved), [saved])
@@ -608,9 +617,9 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
         </button>
       </div>
 
-      {screen === 'saved' && <SavedVisits visits={saved} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} onDelete={removeVisit} />}
+      {screen === 'saved' && <SavedVisits visits={saved} checks={checkById} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} onDelete={removeVisit} />}
       {screen === 'logbook' && (
-        <Logbook lang={uiLang} me={user?.id ?? null} register={register} visits={saved} sos={sosList} notes={notes} shared={shared} onNewVisit={(w) => void newVisitFor(w)} />
+        <Logbook lang={uiLang} me={user?.id ?? null} register={register} visits={saved} sos={sosList} notes={notes} shared={shared} checks={checkById} onNewVisit={(w) => void newVisitFor(w)} />
       )}
       {screen === 'messages' && <Inbox lang={uiLang} onBack={() => setScreen('visit')} />}
       {/* While an emergency is open the dashboard is only the emergency; once it is handled the usual dashboard returns. */}
@@ -632,7 +641,7 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
           ))}
         </section>
       )}
-      {screen === 'dashboard' && openEmergencies.length === 0 && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} />}
+      {screen === 'dashboard' && openEmergencies.length === 0 && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} checks={checkSummary} onOpenInbox={() => setScreen('messages')} />}
       {screen === 'visit' && (
         <div className="workspace" data-tab={tab}>
           <ChatPanel

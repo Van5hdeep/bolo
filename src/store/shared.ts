@@ -5,6 +5,7 @@
  */
 import type { ComparableVisit, Finding } from '../domain/compare'
 import type { Woman } from '../domain/types'
+import type { VisitCheck } from '../domain/verify'
 import { userById } from '../data/demoUsers'
 
 export interface SharedWoman {
@@ -37,12 +38,14 @@ export interface AnmNote {
 interface Saved {
   women: SharedWoman[]
   notes: AnmNote[]
+  /** the ANM's check of each of her visits the register holds (the phone may not hold them all) */
+  checks: VisitCheck[]
   /** replies and "read" marks not yet sent */
   outReplies: { id: string; code: ReplyCode; at: string }[]
   outRead: string[]
 }
 
-const empty = (): Saved => ({ women: [], notes: [], outReplies: [], outRead: [] })
+const empty = (): Saved => ({ women: [], notes: [], checks: [], outReplies: [], outRead: [] })
 let owner: string | null = null
 let state: Saved = empty()
 const listeners = new Set<() => void>()
@@ -78,6 +81,7 @@ export function onSharedChange(fn: () => void): () => void {
 }
 
 export const sharedWomen = (): SharedWoman[] => state.women
+export const visitChecks = (): VisitCheck[] => state.checks
 
 /** Newest first; a reply she made but has not sent yet shows as made. */
 export function listNotes(): AnmNote[] {
@@ -112,12 +116,13 @@ export function replyToNote(id: string, code: ReplyCode): void {
 export const outgoing = () => ({ replies: state.outReplies, read: state.outRead })
 
 /** The register answered: take its lists and forget what it has now got. */
-export function applySyncReply(women: SharedWoman[] | undefined, notes: AnmNote[] | undefined, sent: { replies: { id: string }[]; read: string[] }): void {
+export function applySyncReply(women: SharedWoman[] | undefined, notes: AnmNote[] | undefined, sent: { replies: { id: string }[]; read: string[] }, checks?: VisitCheck[]): void {
   const sentReplies = new Set(sent.replies.map((r) => r.id))
   const sentRead = new Set(sent.read)
   state = {
     women: women ?? state.women,
     notes: notes ?? state.notes,
+    checks: checks ?? state.checks,
     outReplies: state.outReplies.filter((r) => !sentReplies.has(r.id)),
     outRead: state.outRead.filter((id) => !sentRead.has(id)),
   }
