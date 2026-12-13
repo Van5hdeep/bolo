@@ -25,6 +25,7 @@ import { wordsToDigits } from '../data/numbers'
 import { validAge, validBp, validGravida, validHb, validMobile, validMonth, validPara, validPulse, validHeight, validWeight } from '../domain/schema'
 import type { Asking, Extracted, Symptom } from '../domain/types'
 import { repairTranscript } from './repair'
+import { findSymptoms, NEGATIONS } from './symptoms'
 import { N, escapeRe, hasAny, noCommas, normalizeText, windowAround } from './text'
 
 export interface ParseOptions {
@@ -48,7 +49,6 @@ const AGE_WORDS = N(['age', 'umra', 'umar', 'aayu', 'उम्र', 'उमर',
 const PULSE_WORDS = N(['pulse', 'nabz', 'nabj', 'heart rate', 'dhadkan', 'नब्ज', 'नब्ज़', 'धड़कन', 'नाड़ी'])
 const LINK_WORDS = N(['is', 'hai', 'tha', 'was', 'है', 'था'])
 const CAESAREAN_WORDS = N(['caesarean', 'c section', 'csection', 'सिजेरियन', 'सीजेरियन', 'सिज़ेरियन', 'ऑपरेशन से'])
-const NEGATIONS = N(['no', 'not', 'nahi', 'nahin', 'never', 'without', 'none', 'नहीं', 'ना'])
 const PREGNANCY_WORDS = N(['pregnancy', 'pregnancies', 'garbhavastha', 'garbh', 'गर्भावस्था', 'गर्भ'])
 const CHILD_WORDS = N(['child', 'children', 'baby', 'babies', 'bachcha', 'bachche', 'बच्चा', 'बच्चे'])
 const YEAR_WORDS = N(['saal', 'sal', 'years', 'year', 'yrs', 'yr', 'varsh', 'साल', 'वर्ष'])
@@ -333,11 +333,8 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
   }
 
   // ---- symptoms
-  const flat = noCommas(work)
-  const found: Symptom[] = []
-  for (const [sym, phrases] of SYMPTOM_PHRASES) {
-    if (hasAny(flat, phrases)) found.push(sym)
-  }
+  // a symptom that is negated ("no bleeding", "bukhar nahi hai") is not one; commas stay so a negation does not cross a clause
+  const found: Symptom[] = findSymptoms(work, SYMPTOM_PHRASES)
   const real = found.filter((s) => s !== 'none')
   if (real.length) {
     out.symptoms = real
