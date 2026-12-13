@@ -77,6 +77,7 @@ function RateBlock({ caseId, user, lang, rated, onDone }: { caseId: string; user
   const micStart = () => {
     if (rec.current) return
     setMicNote(null)
+    // 'auto': the voice server works out the language she speaks and writes it in that script (the screen's language is not hers)
     const handlers: RecognizerHandlers = {
       onInterim: () => {},
       // what she said is added to the box, and she can edit it before saving
@@ -90,7 +91,7 @@ function RateBlock({ caseId, user, lang, rated, onDone }: { caseId: string; user
         setListening(false)
       },
     }
-    const r = (serverVoice ? createServerRecognizer(lang, [], handlers) : null) ?? createRecognizer(lang, handlers)
+    const r = (serverVoice ? createServerRecognizer('auto', [], handlers) : null) ?? createRecognizer(lang, handlers)
     if (!r) return
     rec.current = r
     setListening(true)
