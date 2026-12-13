@@ -19,6 +19,15 @@ confirmed before we rely on it.
 - **Women, ASHAs and visit checks** (13 Dec): assigned lists, the covering / different woman question, the spoken check against her last visit, and on the ANM side flags, a compare box, Keep latest / Keep earlier (set aside, never deleted), notes to the ASHA, her bell and one-tap replies. See the design section below.
 - **Every screen in 12 languages:** the new strings go through `npm run translate` like the rest (machine translated; review by native speakers before field use).
 
+**Built on 13 Dec (finals-day branch, plan `plans/2026-12-13-1100-finals-build.md`):**
+- **Logbook** tab in the ASHA app ([src/components/Logbook.tsx](src/components/Logbook.tsx), logic in [src/domain/logbook.ts](src/domain/logbook.ts)): my women, High risk / Emergency / Note / Due chips, filters with counts, and a timeline per woman (visits, emergencies, ANM notes) with a "New visit for her" button. Marathi and Hindi strings are hand-written. The phone only knows the register's latest visit for each woman, so older visits by other ASHAs are not in her timeline yet.
+- **Form:** "Td" replaces "TT" in labels and spoken prompts for English, Hindi and Marathi (the other languages still say TT until `npm run translate` runs again; the parser accepts both). **RCH ID** is a typed 12-digit field on the record, carried over to her next visit, shown in the Logbook and the ANM list.
+- **Clean demo data:** `node scripts/seed-demo.ts` replaces everything for ANM 2001 with Sunita, Pooja (high risk), Kamla (Rekha's) and Anita (no visit). A small **Reset demo** button on the demo page clears this browser's data (language kept). The ANM list now also shows women with no visit yet.
+- **Offline:** checked on the laptop-file register: "1 waiting" with the network switch off, then "All sent" and it appears on the ANM side. With an unreachable register, `/api/sync` and `/api/registry` answer 503, the phone keeps the visit pending, and the ANM view keeps its last list with a note.
+- The file register now re-reads `.data/registry.json` when another process (the seed script) changes it.
+
+**Not done on 13 Dec:** Supabase is **not verified live**. The table exists in the project, but `.env` holds the project's *publishable* key, which cannot read it; the *secret* key (`sb_secret_…`) is needed. Then `node scripts/registry-live-check.ts` must print all PASS. No Vercel link (stretch step).
+
 **At the venue (5 h):**
 
 | Time | Do |
