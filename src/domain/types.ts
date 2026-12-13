@@ -18,6 +18,15 @@ export type Symptom =
   | 'leaking_fluid'
   | 'breathlessness'
   | 'jaundice'
+  | 'fainting'
+  | 'high_fever'
+  | 'severe_vomiting'
+  | 'vomiting'
+  | 'fall_injury'
+  | 'preterm_labour'
+  | 'chest_pain'
+  | 'abdominal_pain_mild'
+  | 'dizziness'
   | 'none'
 
 export type UrineTest = 'normal' | 'albumin' | 'sugar' | 'both' | 'not_done'
@@ -48,8 +57,18 @@ export interface Woman {
   gravida: number | null
   para: number | null
   previousCaesarean: boolean | null
+  heightCm: number | null
+  /** 12-digit RCH ID, optional */
+  rchId?: string | null
   visitCount: number
   lastVisitDate: string | null
+  /** her ASHA (assigned by the ANM register); null when not known yet */
+  ashaId?: string | null
+  ashaName?: string | null
+  /** false: she belongs to another ASHA. Missing means she is this worker's own. */
+  mine?: boolean
+  /** her latest visit, for checking a new visit against it */
+  lastVisit?: import('./compare').ComparableVisit | null
 }
 
 export interface Referral {
@@ -77,6 +96,8 @@ export type SourceKey =
   | 'bp'
   | 'pulse'
   | 'weightKg'
+  | 'heightCm'
+  | 'rchId'
   | 'hbTested'
   | 'hb'
   | 'urineTest'
@@ -117,6 +138,10 @@ export interface Visit {
   bpDiastolic: number | null
   pulse: number | null
   weightKg: number | null
+  /** height in cm, for BMI; carried over from her earlier visits */
+  heightCm: number | null
+  /** 12-digit RCH ID, optional; carried over from her earlier visits */
+  rchId?: string | null
   hbTested: boolean | null
   hb: number | null
   urineTest: UrineTest | null
@@ -134,6 +159,10 @@ export interface Visit {
   referredTo: ReferredTo | null
   nextVisitDate: string | null
   notes: string
+  /** recorded while covering for her own ASHA (her id), else null */
+  coverForAsha: string | null
+  /** fields that did not match her last visit and the worker said are right */
+  mismatchConfirmed: string[]
 
   // worked out by rules, never by the LLM
   referral: Referral
@@ -158,6 +187,7 @@ export interface Extracted {
   bpDiastolic?: number | null
   pulse?: number | null
   weightKg?: number | null
+  heightCm?: number | null
   hbTested?: boolean | null
   hb?: number | null
   urineTest?: UrineTest | null
@@ -185,6 +215,8 @@ export interface Extracted {
   from?: SourceKind
   /** the AI service was asked and did not answer (busy, out of quota): only the basic reading is here */
   aiFailed?: boolean
+  /** she said something is wrong without saying what ("tabiyat kharab"): the app asks what is happening */
+  concern?: boolean
 }
 
 export type Asking =
@@ -202,6 +234,8 @@ export type Asking =
   | 'confirm'
   | 'change'
   | 'discard'
+  | 'otherAsha'
+  | 'mismatch'
 
 export type Phase = 'IDLE' | 'LISTENING' | 'PROCESSING' | 'MATCHING' | 'ASKING' | 'CONFIRMING' | 'SAVED'
 
@@ -230,6 +264,14 @@ export interface EngineState {
   recheck: Array<'bp' | 'hb'>
   /** the "anything else to add?" question has been asked for this visit */
   extraAsked: boolean
+  /** a vague worry was just said: the danger-sign chips are showing (until she says the next thing) */
+  triage?: boolean
+  /** a woman who belongs to another ASHA, waiting for "covering" or "different woman" */
+  otherAsha: Woman | null
+  /** her latest visit before this one, to check the new one against */
+  prevVisit: import('./compare').ComparableVisit | null
+  /** the check against her last visit has been asked about */
+  mismatchAsked: boolean
 }
 
 export type EngineEvent =

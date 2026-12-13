@@ -20,11 +20,11 @@ const RATE = 0.95
 export function forSpeech(text: string, lang: Lang): string {
   const say =
     lang === 'hi'
-      ? { BP: 'बी पी', Hb: 'एच बी', TT: 'टी टी', PHC: 'पी एच सी', IFA: 'आई एफ ए', ANC: 'ए एन सी' }
+      ? { BP: 'बी पी', Hb: 'एच बी', TT: 'टी टी', Td: 'टी डी', PHC: 'पी एच सी', IFA: 'आई एफ ए', ANC: 'ए एन सी' }
       : lang === 'en'
-        ? { BP: 'B P', Hb: 'H B', TT: 'T T', PHC: 'P H C', IFA: 'I F A', ANC: 'A N C' }
+        ? { BP: 'B P', Hb: 'H B', TT: 'T T', Td: 'T D', PHC: 'P H C', IFA: 'I F A', ANC: 'A N C' }
         : null
-  const spelled = say ? text.replace(/\b(BP|Hb|TT|PHC|IFA|ANC)\b/g, (m) => say[m as keyof typeof say]) : text
+  const spelled = say ? text.replace(/\b(BP|Hb|TT|Td|PHC|IFA|ANC)\b/g, (m) => say[m as keyof typeof say]) : text
   return spelled.replace(/\s+/g, ' ').trim()
 }
 

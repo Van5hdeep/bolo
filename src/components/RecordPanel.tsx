@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { tx } from '../data/uiExtra'
 import {
   counselText,
   deliveryText,
@@ -16,6 +18,7 @@ import { DANGER_SYMPTOMS } from '../domain/dangerRules'
 import { expectedDeliveryDate, missingRequired, weeksOfPregnancy } from '../domain/schema'
 import type { Asking, FieldSource, Lang, Phase, SourceKey, Visit } from '../domain/types'
 import { localeOf } from '../engine/language'
+import { BmiMeter } from './BmiMeter'
 
 type FieldState = 'filled' | 'needed' | 'optional' | 'check' | 'asking'
 
@@ -101,9 +104,41 @@ interface Props {
   onNewVisit: () => void
   onSave: () => void
   onViewSaved: () => void
+  /** typed RCH ID: 12 digits, or null when cleared or not complete */
+  onRch?: (value: string | null) => void
 }
 
-export function RecordPanel({ visit: v, lang, phase, asking, recheck, stamps, onChangeWoman, onNewVisit, onSave, onViewSaved }: Props) {
+/** The RCH ID is typed (numeric keypad); a wrong length shows an error and is not kept. */
+function RchInput({ value, lang, onChange }: { value: string | null | undefined; lang: Lang; onChange: (v: string | null) => void }) {
+  const [text, setText] = useState(value ?? '')
+  const bad = text !== '' && !/^\d{12}$/.test(text)
+  return (
+    <>
+      <input
+        className="rch-input mono"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={12}
+        placeholder="000000000000"
+        value={text}
+        aria-label={tx(lang, 'log.rch')}
+        aria-invalid={bad}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/\D/g, '').slice(0, 12)
+          setText(digits)
+          onChange(digits.length === 12 ? digits : null)
+        }}
+      />
+      {bad && (
+        <span className="rch-error" role="alert">
+          {tx(lang, 'rch.error')}
+        </span>
+      )}
+    </>
+  )
+}
+
+export function RecordPanel({ visit: v, lang, phase, asking, recheck, stamps, onChangeWoman, onNewVisit, onSave, onViewSaved, onRch }: Props) {
   const name = v.spokenName ?? ''
   const reasons = v.referral.reasons
   const yn = (b: boolean) => t(lang, b ? 'ui.yes' : 'ui.no')
@@ -280,6 +315,11 @@ export function RecordPanel({ visit: v, lang, phase, asking, recheck, stamps, on
             <Field label={t(lang, 'ui.label.mobile')} state={optional(!!v.mobile)} lang={lang} hint={t(lang, 'ui.hintMobile')} source={src('mobile')} stamp={stamps.mobile}>
               {v.mobile ? <Num value={v.mobile} /> : <Dash />}
             </Field>
+            {onRch && (
+              <Field label={tx(lang, 'log.rch')} state={optional(!!v.rchId)} lang={lang} hint={tx(lang, 'rch.hint')} source={src('rchId')}>
+                <RchInput key={`${v.beneficiaryId ?? 'none'}:${v.rchId ?? ''}`} value={v.rchId} lang={lang} onChange={onRch} />
+              </Field>
+            )}
             <Field label={t(lang, 'ui.label.lmp')} state={optional(!!v.lmpDate)} lang={lang} hint={t(lang, 'ui.hintLmp')} source={src('lmpDate')} stamp={stamps.lmp}>
               {v.lmpDate ? <Word>{fmtDate(v.lmpDate, lang)}</Word> : <Dash />}
             </Field>
@@ -332,6 +372,10 @@ export function RecordPanel({ visit: v, lang, phase, asking, recheck, stamps, on
             </Field>
             <Field label={t(lang, 'ui.label.weight')} state={optional(v.weightKg != null)} lang={lang} hint={t(lang, 'ui.hintWeight')} source={src('weightKg')} stamp={stamps.weight}>
               {v.weightKg != null ? <Num value={v.weightKg} unit="kg" /> : <Dash />}
+              <BmiMeter weightKg={v.weightKg} heightCm={v.heightCm} gestationMonth={v.gestationMonth} lang={lang} />
+            </Field>
+            <Field label={t(lang, 'ui.label.height')} state={optional(v.heightCm != null)} lang={lang} hint={t(lang, 'ui.hintHeight')} source={src('heightCm')} stamp={stamps.height}>
+              {v.heightCm != null ? <Num value={v.heightCm} unit="cm" /> : <Dash />}
             </Field>
             <Field label={t(lang, 'ui.label.hb')} state={stateOf('hb')} lang={lang} hint={t(lang, 'ui.hintHb')} source={src('hb') ?? src('hbTested')} flag={hbFlag} stamp={stamps.hb}>
               {v.hbTested === false ? (

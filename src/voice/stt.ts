@@ -242,6 +242,7 @@ export function pickBestAlternative(alts: Alternative[], ctx: ExtractContext): A
       (ex.ttDoses != null ? 1 : 0) +
       (ex.ifaStatus != null ? 1 : 0) +
       (ex.weightKg != null ? 1 : 0) +
+      (ex.heightCm != null ? 1 : 0) +
       (ex.symptoms?.length ?? 0)
     if (score > bestScore) {
       best = alt

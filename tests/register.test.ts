@@ -39,13 +39,33 @@ describe('buildRegister', () => {
   })
 })
 
+describe('RCH ID', () => {
+  const id = 'w:sunita-devi:4'
+  it('the register keeps the latest RCH ID she was given, and the next visit carries it over', () => {
+    const reg = buildRegister([
+      { ...visit({ beneficiaryId: id, spokenName: 'Sunita Devi', spokenWard: 4, rchId: '123456789012', visitDate: '2026-09-01' }), savedAt: '2026-09-01T10:00:00Z' },
+      { ...visit({ beneficiaryId: id, spokenName: 'Sunita Devi', spokenWard: 4, visitDate: '2026-10-01' }), savedAt: '2026-10-01T10:00:00Z' },
+    ])
+    expect(reg[0].rchId).toBe('123456789012')
+    const next = carryOver(visit({ visitDate: '2026-11-30' }), reg[0])
+    expect(next.rchId).toBe('123456789012')
+    expect(next.source.rchId).toEqual({ source: 'record', confidence: 1 })
+  })
+  it('a woman with no RCH ID gets none', () => {
+    const reg = buildRegister([{ ...visit({ beneficiaryId: id, spokenName: 'Sunita Devi', visitDate: '2026-09-01' }), savedAt: '2026-09-01T10:00:00Z' }])
+    expect(reg[0].rchId).toBeNull()
+    expect(carryOver(visit({ visitDate: '2026-11-30' }), reg[0]).rchId ?? null).toBeNull()
+  })
+})
+
 describe('carryOver', () => {
-  const woman = { id: 'w:a:1', name: 'A', ward: 1, age: 30, husbandName: 'H', mobile: null, lmpDate: '2026-04-10', gravida: 3, para: 2, previousCaesarean: true, visitCount: 1, lastVisitDate: '2026-10-01' }
+  const woman = { id: 'w:a:1', name: 'A', ward: 1, age: 30, husbandName: 'H', mobile: null, lmpDate: '2026-04-10', gravida: 3, para: 2, previousCaesarean: true, heightCm: 152, visitCount: 1, lastVisitDate: '2026-10-01' }
 
   it('fills empty details and marks them as coming from her record', () => {
     const v = carryOver(visit({ visitDate: '2026-11-30' }), woman)
     expect(v.age).toBe(30)
     expect(v.previousCaesarean).toBe(true)
+    expect(v.heightCm).toBe(152)
     expect(v.source.age).toEqual({ source: 'record', confidence: 1 })
     expect(v.mobile).toBeNull()
   })

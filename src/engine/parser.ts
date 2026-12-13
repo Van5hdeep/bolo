@@ -19,12 +19,14 @@ import {
   WARD_WORDS,
   YES_WORDS,
   CANCEL_WORDS,
+  CONCERN_PHRASES,
   REPEAT_WORDS,
 } from '../data/glossary'
 import { wordsToDigits } from '../data/numbers'
-import { validAge, validBp, validGravida, validHb, validMobile, validMonth, validPara, validPulse, validWeight } from '../domain/schema'
+import { validAge, validBp, validGravida, validHb, validMobile, validMonth, validPara, validPulse, validHeight, validWeight } from '../domain/schema'
 import type { Asking, Extracted, Symptom } from '../domain/types'
 import { repairTranscript } from './repair'
+import { findSymptoms, NEGATIONS } from './symptoms'
 import { N, escapeRe, hasAny, noCommas, normalizeText, windowAround } from './text'
 
 export interface ParseOptions {
@@ -38,11 +40,16 @@ const BP_SEPARATORS = N(['by', 'bye', 'bai', 'bay', 'bata', 'baata', 'bte', 'ove
 const BP_KEYWORDS = N(['bp', 'b p', 'बीपी', 'बी पी', 'blood pressure', 'ब्लड प्रेशर'])
 const WEIGHT_UNITS = N(['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'किलो', 'केजी'])
 const WEIGHT_KEYWORDS = N(['weight', 'wajan', 'vajan', 'वजन'])
+const HEIGHT_KEYWORDS = N(['height', 'hight', 'lambai', 'lambaai', 'kad', 'लंबाई', 'लम्बाई', 'कद'])
+const CM_UNITS = N(['cm', 'cms', 'centimeter', 'centimeters', 'centimetre', 'centimetres', 'सेमी', 'सेंटीमीटर'])
+const FEET_UNITS = N(['feet', 'foot', 'ft', 'फीट', 'फुट'])
+const INCH_UNITS = N(['inch', 'inches', 'इंच'])
+/** Words that name some other measurement: a reply with these is not a bare answer to the question asked. */
+const otherFieldWords = () => [...HEIGHT_KEYWORDS, ...CM_UNITS, ...FEET_UNITS, ...INCH_UNITS, ...WEIGHT_KEYWORDS, ...WEIGHT_UNITS, ...BP_KEYWORDS, ...AGE_WORDS, ...PULSE_WORDS]
 const AGE_WORDS = N(['age', 'umra', 'umar', 'aayu', 'उम्र', 'उमर', 'आयु'])
 const PULSE_WORDS = N(['pulse', 'nabz', 'nabj', 'heart rate', 'dhadkan', 'नब्ज', 'नब्ज़', 'धड़कन', 'नाड़ी'])
 const LINK_WORDS = N(['is', 'hai', 'tha', 'was', 'है', 'था'])
 const CAESAREAN_WORDS = N(['caesarean', 'c section', 'csection', 'सिजेरियन', 'सीजेरियन', 'सिज़ेरियन', 'ऑपरेशन से'])
-const NEGATIONS = N(['no', 'not', 'nahi', 'nahin', 'never', 'without', 'none', 'नहीं', 'ना'])
 const PREGNANCY_WORDS = N(['pregnancy', 'pregnancies', 'garbhavastha', 'garbh', 'गर्भावस्था', 'गर्भ'])
 const CHILD_WORDS = N(['child', 'children', 'baby', 'babies', 'bachcha', 'bachche', 'बच्चा', 'बच्चे'])
 const YEAR_WORDS = N(['saal', 'sal', 'years', 'year', 'yrs', 'yr', 'varsh', 'साल', 'वर्ष'])
@@ -74,7 +81,7 @@ const WEIGHT_KW_RE = alt(WEIGHT_KEYWORDS)
 
 /** First words of symptom phrases: a spoken name must not start with one of these. */
 const SYMPTOM_FIRST_WORDS = new Set(
-  SYMPTOM_PHRASES.flatMap(([, ps]) => ps.map((p) => p.replace(/\*$/, '').split(' ')[0])),
+  [...SYMPTOM_PHRASES.flatMap(([, ps]) => ps), ...CONCERN_PHRASES].map((p) => p.replace(/\*$/, '').split(' ')[0]),
 )
 const NOT_A_NAME_WORDS = [...YES_WORDS, ...NO_WORDS, ...REPEAT_WORDS, ...CANCEL_WORDS]
 
@@ -160,6 +167,24 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
     return m
   }
 
+  /**
+   * May a lone number be taken as the answer to the question just asked? Only when it is the
+   * only number left and nothing else she said names another measurement. Otherwise
+   * "height 5 2, weight 98" asked for Hb would invent an Hb of 5.
+   */
+  type Own = 'hb' | 'tt' | 'ifa' | 'month'
+  /** Does what is left of her answer talk about some other field or a symptom? */
+  const aboutOther = (own: Own) => {
+    const flat = noCommas(work)
+    const words = [...otherFieldWords(), ...(own === 'hb' ? [] : HB_KEYWORDS), ...(own === 'tt' ? [] : TT_KEYWORDS), ...(own === 'ifa' ? [] : IFA_KEYWORDS)]
+    return hasAny(flat, words) || SYMPTOM_PHRASES.some(([, ps]) => hasAny(flat, ps))
+  }
+  const loneAnswer = (own: Own) => {
+    const flat = noCommas(work)
+    const nums = flat.match(/(?<![\d.])\d+(?:\.\d)?(?![\d.])/g) ?? []
+    return nums.length === 1 && !aboutOther(own) && out.weightKg == null && out.heightCm == null && out.bpSystolic == null
+  }
+
   // ---- ward
   const wardM = take(new RegExp(`(?<=^| )(?:${WARD_RE}) (?:(?:${WARD_FILL_RE}) )?(\\d{1,2})(?= |$)`))
   if (wardM) out.ward = Number(wardM[1])
@@ -182,6 +207,21 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
     out.bpSystolic = bp[0]
     out.bpDiastolic = bp[1]
     conf.bp = bpConf
+  }
+
+  // ---- height (before weight, so its number is not read as anything else)
+  const ftM = take(new RegExp(`(?<![\\d.])([4-6]) ?(?:${alt(FEET_UNITS)})(?: (\\d{1,2}) ?(?:${alt(INCH_UNITS)})?)?(?= |$)`))
+  const cmM =
+    ftM ??
+    take(new RegExp(`(?<![\\d.])(\\d{3}) ?(?:${alt(CM_UNITS)})(?= |$)`)) ??
+    take(new RegExp(`(?<=^| )(?:${alt(HEIGHT_KEYWORDS)})(?: [^\\s\\d,~]+){0,2} (\\d{3})(?= |$)`))
+  if (cmM) {
+    const inches = ftM && ftM[2] ? Number(ftM[2]) : 0
+    const cm = ftM ? Math.round(Number(ftM[1]) * 30.48 + (inches < 12 ? inches : 0) * 2.54) : Number(cmM[1])
+    if (validHeight(cm)) {
+      out.heightCm = cm
+      conf.heightCm = 0.9
+    }
   }
 
   // ---- weight
@@ -215,7 +255,7 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
       }
     }
   }
-  if (month === null && expected === 'gestationMonth') {
+  if (month === null && expected === 'gestationMonth' && loneAnswer('month')) {
     const m = work.match(/(?<![\d.])([1-9])(?![\d.])/)
     if (m) {
       month = Number(m[1])
@@ -245,15 +285,15 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
     }
   } else if (expected === 'hb' || expected === 'hbValue') {
     const flat = noCommas(work)
-    const num = flat.match(numRe)
+    const num = loneAnswer('hb') ? flat.match(numRe) : null
     if (num) {
       out.hb = Number(num[1])
       out.hbTested = true
       conf.hb = 0.8
-    } else if (expected === 'hb' && hasAny(flat, NO_WORDS)) {
+    } else if (expected === 'hb' && !aboutOther('hb') && hasAny(flat, NO_WORDS)) {
       out.hbTested = false
       conf.hbTested = 0.9
-    } else if (expected === 'hb' && (hasAny(flat, HB_DONE_WORDS) || hasAny(flat, YES_WORDS))) {
+    } else if (expected === 'hb' && !aboutOther('hb') && (hasAny(flat, HB_DONE_WORDS) || hasAny(flat, YES_WORDS))) {
       out.hbTested = true
       conf.hbTested = 0.8
     }
@@ -265,7 +305,7 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
 
   // ---- TT doses
   const ttWin = windowAround(work, TT_KEYWORDS, 3, 6)
-  const ttText = ttWin ? ttWin.all : expected === 'ttDoses' ? noCommas(work) : null
+  const ttText = ttWin ? ttWin.all : expected === 'ttDoses' && !aboutOther('tt') ? noCommas(work) : null
   if (ttText) {
     for (const [value, phrases] of TT_PHRASES) {
       if (hasAny(ttText, phrases)) {
@@ -282,7 +322,7 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
 
   // ---- IFA / iron tablets
   const ifaWin = windowAround(work, IFA_KEYWORDS, 3, 6)
-  const ifaText = ifaWin ? ifaWin.all : expected === 'ifaStatus' ? noCommas(work) : null
+  const ifaText = ifaWin ? ifaWin.all : expected === 'ifaStatus' && !aboutOther('ifa') ? noCommas(work) : null
   if (ifaText) {
     for (const [value, phrases] of IFA_PHRASES) {
       if (hasAny(ifaText, phrases)) {
@@ -294,16 +334,16 @@ export function parse(input: string, opts: ParseOptions = {}): Extracted {
   }
 
   // ---- symptoms
-  const flat = noCommas(work)
-  const found: Symptom[] = []
-  for (const [sym, phrases] of SYMPTOM_PHRASES) {
-    if (hasAny(flat, phrases)) found.push(sym)
-  }
+  // a symptom that is negated ("no bleeding", "bukhar nahi hai") is not one; commas stay so a negation does not cross a clause
+  const found: Symptom[] = findSymptoms(work, SYMPTOM_PHRASES)
+  // a worry said in the same breath ("sab theek nahi") is not "no complaints"
+  const concern = hasAny(noCommas(work), CONCERN_PHRASES)
+  if (concern) out.concern = true
   const real = found.filter((s) => s !== 'none')
   if (real.length) {
     out.symptoms = real
     conf.symptoms = 0.7
-  } else if (found.includes('none')) {
+  } else if (found.includes('none') && !concern) {
     out.symptoms = ['none']
     conf.symptoms = 0.7
   }
@@ -404,6 +444,7 @@ export function hasVisitFields(ex: Extracted): boolean {
     ex.ttDoses != null ||
     ex.ifaStatus != null ||
     ex.weightKg != null ||
+    ex.heightCm != null ||
     (ex.symptoms?.length ?? 0) > 0 ||
     !!ex.notes ||
     // everything else the extractors can return about the woman or the visit

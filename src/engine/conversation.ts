@@ -19,7 +19,14 @@ import {
   YES_WORDS,
 } from '../data/glossary'
 import { ifaText, reasonText, symptomText, t, ttText } from '../data/prompts'
+import { tx } from '../data/uiExtra'
+import type { PromptKey } from '../data/prompts'
+import { FIELD_LABEL } from '../data/fieldLabels'
+import { bmiOf } from '../domain/bmi'
+import { compareVisits } from '../domain/compare'
+import type { ComparableVisit, Finding } from '../domain/compare'
 import { evaluateDanger } from '../domain/dangerRules'
+import { emergencyLevel } from '../domain/emergency'
 import { matchWomen } from '../domain/matchBeneficiary'
 import { carryOver, womanIdFor } from '../domain/register'
 import { emptyVisit, mergeExtracted, missingRequired } from '../domain/schema'
@@ -37,7 +44,11 @@ import type {
 } from '../domain/types'
 import { replyLanguage } from './language'
 import { hasVisitFields, parse } from './parser'
-import { hasAny, noCommas, normalizeText } from './text'
+import { N, hasAny, noCommas, normalizeText } from './text'
+
+/** "I am covering for her" / "a different woman" */
+const COVER_WORDS = N(['cover', 'covering', 'badli', 'unki jagah', 'uski jagah', 'उनकी जगह', 'उसकी जगह', 'बदली', 'त्यांच्या जागी', 'तिच्या जागी', 'बदली काम'])
+const DIFFERENT_WORDS = N(['different', 'another woman', 'other woman', 'new woman', 'dusri', 'doosri', 'alag', 'nayi', 'दूसरी', 'अलग', 'नई महिला', 'दुसरी', 'वेगळी', 'नवीन महिला'])
 
 // ---------------------------------------------------------------- state helpers
 
@@ -54,6 +65,9 @@ export function initialState(lang: Lang = 'en', langAuto = true): EngineState {
     lastSay: '',
     recheck: [],
     extraAsked: false,
+    otherAsha: null,
+    prevVisit: null,
+    mismatchAsked: false,
   }
 }
 
@@ -100,6 +114,77 @@ function respond(s: EngineState, parts: string[], opts: { remember?: boolean; ui
   return { state: s, say, ui: opts.ui ?? {} }
 }
 
+/** What an answer added to the record, in the words of the read-back (only the main checks). */
+function notedText(lang: Lang, before: Visit, v: Visit): string {
+  const parts: string[] = []
+  const changed = <K extends keyof Visit>(k: K) => JSON.stringify(before[k]) !== JSON.stringify(v[k])
+  if (changed('gestationMonth') && v.gestationMonth != null) parts.push(t(lang, 'sumMonth', { n: v.gestationMonth }))
+  if ((changed('bpSystolic') || changed('bpDiastolic')) && v.bpSystolic != null && v.bpDiastolic != null) parts.push(t(lang, 'sumBp', { s: v.bpSystolic, d: v.bpDiastolic }))
+  if ((changed('hb') || changed('hbTested')) && v.hbTested === false) parts.push(t(lang, 'sumHbNo'))
+  else if (changed('hb') && v.hb != null) parts.push(t(lang, 'sumHbDone', { n: v.hb }))
+  if (changed('ttDoses') && v.ttDoses) parts.push(t(lang, 'sumTt', { v: ttText(lang, v.ttDoses) }))
+  if (changed('ifaStatus') && v.ifaStatus) parts.push(t(lang, 'sumIfa', { v: ifaText(lang, v.ifaStatus) }))
+  if (changed('weightKg') && v.weightKg != null) parts.push(t(lang, 'sumWeight', { n: v.weightKg }))
+  if (changed('heightCm') && v.heightCm != null) parts.push(t(lang, 'sumHeight', { n: v.heightCm }))
+  const newSymptoms = v.symptoms.filter((x) => x !== 'none' && !before.symptoms.includes(x))
+  if (newSymptoms.length) parts.push(t(lang, 'sumSymptoms', { list: newSymptoms.map((x) => symptomText(lang, x)).join(', ') }))
+  return parts.length ? t(lang, 'notedList', { list: parts.join(', ') }) : t(lang, 'noted')
+}
+
+/**
+ * Optional fields worth asking about, given what is already in the form and the month of
+ * pregnancy (baby's movement from month 5, the delivery plan from month 7). At most four.
+ */
+function usefulEmpty(v: Visit): PromptKey[] {
+  const month = v.gestationMonth ?? 0
+  const out: PromptKey[] = []
+  // most important first
+  if (v.symptoms.length === 0) out.push('ui.label.symptoms')
+  if (v.weightKg == null) out.push('ui.label.weight')
+  if (month >= 5 && v.fetalMovement == null) out.push('ui.label.fetal')
+  if (month >= 7 && v.placeOfDelivery == null) out.push('ui.label.delivery')
+  if (v.heightCm == null && v.weightKg != null) out.push('ui.label.height')
+  if (v.urineTest == null) out.push('ui.label.urine')
+  if (v.nextVisitDate == null) out.push('ui.label.nextVisit')
+  return out.slice(0, 4)
+}
+
+
+/** What in this visit does not fit her last one (not yet confirmed by the worker). */
+function lastVisitFindings(s: EngineState): Finding[] {
+  if (!s.prevVisit) return []
+  const now = s.visit as unknown as ComparableVisit
+  return compareVisits(s.prevVisit, { ...now, ashaId: null }).filter((f) => f.field !== 'asha' && !s.visit.mismatchConfirmed.includes(f.field))
+}
+
+function mismatchText(s: EngineState, fs: Finding[]): string {
+  const items = fs
+    .slice(0, 3)
+    .map((f) => t(s.lang, 'mismatchItem', { label: FIELD_LABEL[f.field] ? t(s.lang, FIELD_LABEL[f.field]) : f.label, before: f.before, latest: f.latest }))
+    .join('; ')
+  const date = typeof s.prevVisit?.visitDate === 'string' ? s.prevVisit.visitDate : '?'
+  return t(s.lang, 'ask.mismatch', { date, items })
+}
+
+/** Fields named in the findings, cleared so they are asked again. */
+function clearFields(s: EngineState, fs: Finding[]) {
+  const v = s.visit as unknown as Record<string, unknown>
+  for (const f of fs) {
+    if (f.field === 'bp') {
+      v.bpSystolic = null
+      v.bpDiastolic = null
+      delete s.visit.source.bp
+    } else if (f.field === 'hb') {
+      v.hb = null
+      v.hbTested = null
+      delete s.visit.source.hb
+    } else {
+      v[f.field] = null
+      delete s.visit.source[f.field as keyof typeof s.visit.source]
+    }
+  }
+}
+
 function summarize(s: EngineState): string {
   const { visit: v, lang } = s
   const parts: string[] = []
@@ -112,6 +197,9 @@ function summarize(s: EngineState): string {
   if (v.ttDoses) parts.push(t(lang, 'sumTt', { v: ttText(lang, v.ttDoses) }))
   if (v.ifaStatus) parts.push(t(lang, 'sumIfa', { v: ifaText(lang, v.ifaStatus) }))
   if (v.weightKg != null) parts.push(t(lang, 'sumWeight', { n: v.weightKg }))
+  if (v.heightCm != null) parts.push(t(lang, 'sumHeight', { n: v.heightCm }))
+  const bmi = bmiOf(v.weightKg, v.heightCm)
+  if (bmi) parts.push(t(lang, 'sumBmi', { n: bmi.value, band: t(lang, `bmi.${bmi.band}`) }))
   const symptoms = v.symptoms.filter((x) => x !== 'none')
   if (symptoms.length) parts.push(t(lang, 'sumSymptoms', { list: symptoms.map((x) => symptomText(lang, x)).join(', ') }))
   if (v.referral.needed) parts.push(t(lang, 'sumReferral', { list: v.referral.reasons.map((r) => reasonText(lang, r)).join(', ') }))
@@ -128,6 +216,25 @@ function setWoman(s: EngineState, w: Woman) {
   s.visit.ancVisitNo = w.visitCount + 1
   s.visit.source.beneficiaryId = { source: 'record', confidence: 1 }
   s.candidates = []
+  s.prevVisit = w.lastVisit ?? null
+  s.mismatchAsked = false
+  // she belongs to another ASHA: ask before going on
+  s.otherAsha = w.mine === false ? w : null
+}
+
+/** "Different woman": undo what was carried over from the other woman and register a new one. */
+function registerDifferentWoman(s: EngineState) {
+  for (const [k, src] of Object.entries(s.visit.source)) {
+    if (src?.source !== 'record' || k === 'beneficiaryId') continue
+    ;(s.visit as unknown as Record<string, unknown>)[k] = null
+    delete s.visit.source[k as keyof typeof s.visit.source]
+  }
+  const name = s.visit.spokenName ?? ''
+  s.visit.beneficiaryId = `${womanIdFor(name, s.visit.spokenWard)}:${Date.now().toString(36).slice(-4)}`
+  s.visit.ancVisitNo = 1
+  s.visit.coverForAsha = null
+  s.otherAsha = null
+  s.prevVisit = null
 }
 
 /** A name nobody in her register matches: a new woman, with only what the worker has said. */
@@ -220,8 +327,11 @@ function advance(s: EngineState, say: string[]): StepResult {
   s.visit.highRisk = danger.highRisk
   const stillActive = s.warned.filter((c) => danger.referral.reasons.includes(c))
   const fresh = danger.referral.reasons.filter((c) => !stillActive.includes(c))
-  if (fresh.length) say.push(t(lang, 'danger', { reason: fresh.map((c) => reasonText(lang, c)).join(', ') }))
+  // a new danger sign is said first, whatever else she was answering
+  if (fresh.length) say.unshift(t(lang, emergencyLevel(fresh) === 'now' ? 'dangerNow' : 'danger', { reason: fresh.map((c) => reasonText(lang, c)).join(', ') }))
   s.warned = [...stillActive, ...fresh]
+  const triage = s.triage && !fresh.length
+  if (!triage) delete s.triage
 
   s.phase = 'ASKING'
   if (s.candidates.length) {
@@ -230,6 +340,10 @@ function advance(s: EngineState, say: string[]): StepResult {
   } else if (!s.visit.beneficiaryId) {
     s.asking = 'name'
     say.push(t(lang, 'ask.name'))
+  } else if (s.otherAsha) {
+    const w = s.otherAsha
+    s.asking = 'otherAsha'
+    say.push(t(lang, 'ask.otherAsha', { name: w.name, ward: w.ward ?? '?', asha: w.ashaName ?? w.ashaId ?? '?' }))
   } else if (s.recheck.length) {
     const f = s.recheck[0]
     s.asking = 'recheck'
@@ -237,18 +351,25 @@ function advance(s: EngineState, say: string[]): StepResult {
     say.push(t(lang, 'recheckNumber', { field: f === 'bp' ? 'BP' : 'Hb', value }))
   } else {
     const missing = missingRequired(s.visit)
+    const mismatch = missing.length || s.mismatchAsked ? [] : lastVisitFindings(s)
     if (missing.length) {
       s.asking = missing[0]
       say.push(askText(s, missing[0]))
+    } else if (mismatch.length) {
+      s.asking = 'mismatch'
+      say.push(mismatchText(s, mismatch))
     } else if (!s.extraAsked) {
       s.asking = 'extra'
-      say.push(t(lang, 'ask.extra'))
+      const empty = usefulEmpty(s.visit).map((k) => t(lang, k))
+      say.push(empty.length ? t(lang, 'ask.extraList', { list: empty.join(', ') }) : t(lang, 'ask.extra'))
     } else {
       s.phase = 'CONFIRMING'
       s.asking = 'confirm'
       say.push(t(lang, 'readback', { summary: summarize(s) }))
     }
   }
+  // a vague worry: one question about what is happening, then the question she was on
+  if (triage) say.splice(Math.max(0, say.length - 1), 0, tx(lang, 'tri.ask'))
   return respond(s, say)
 }
 
@@ -287,6 +408,10 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
       s.visit.ancVisitNo = null
       delete s.visit.source.beneficiaryId
       s.candidates = []
+      s.otherAsha = null
+      s.prevVisit = null
+      s.mismatchAsked = false
+      s.visit.coverForAsha = null
       s.phase = 'ASKING'
       s.asking = 'name'
       return respond(s, [t(s.lang, 'ask.name')])
@@ -295,7 +420,7 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
     case 'SAVE': {
       // the Save button: allowed once the woman and every required field are in
       if (s.phase === 'SAVED') return { state: s, say: '', ui: {} }
-      if (!s.visit.beneficiaryId || missingRequired(s.visit).length > 0 || s.candidates.length > 0 || s.recheck.length > 0) {
+      if (!s.visit.beneficiaryId || missingRequired(s.visit).length > 0 || s.candidates.length > 0 || s.recheck.length > 0 || s.otherAsha || lastVisitFindings(s).length > 0 && !s.mismatchAsked) {
         return advance(s, [])
       }
       return saveVisit(s)
@@ -325,6 +450,16 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
     s.lang = replyLanguage(s.lang, ev.text, { detected: ev.detectedLang, llm: ex.language })
   }
   const lang = s.lang
+
+  // "tabiyat kharab": a worry with no sign named. Ask what is happening (chips follow), then the question she was on.
+  // The flag lasts until she says the next thing. It is not an emergency by itself.
+  delete s.triage
+  if (ex.concern && !(ex.symptoms ?? []).some((x) => x !== 'none')) {
+    s.triage = true
+    if (!hasVisitFields(ex) && !ex.name && ex.ward == null && !idle) {
+      return respond(s, [tx(lang, 'tri.ask'), s.lastSay], { remember: false })
+    }
+  }
 
   // Global commands (short utterances only, so a long sentence is never mistaken for one)
   if (wordCount(flat) <= 5 && !hasVisitFields(ex)) {
@@ -406,6 +541,44 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
       return respond(s, [t(lang, 'askChange')])
     }
 
+    case 'otherAsha': {
+      const w = s.otherAsha
+      if (!w) return advance(s, [])
+      if (hasAny(flat, DIFFERENT_WORDS) || answer === 'no') {
+        registerDifferentWoman(s)
+        if (hasVisitFields(ex)) absorb(s, ex, ev, register)
+        return advance(s, [t(lang, 'newWomanRegistered')])
+      }
+      if (answer === 'yes' || hasAny(flat, COVER_WORDS)) {
+        s.visit.coverForAsha = w.ashaId ?? null
+        s.otherAsha = null
+        if (hasVisitFields(ex)) absorb(s, ex, ev, register)
+        return advance(s, [])
+      }
+      // something else: keep it, and ask again
+      if (hasVisitFields(ex)) absorb(s, ex, ev, register)
+      return advance(s, [])
+    }
+
+    case 'mismatch': {
+      const findings = lastVisitFindings(s)
+      if (hasVisitFields(ex)) {
+        // she said the right value: take it and check again
+        absorb(s, ex, ev, register)
+        return advance(s, [])
+      }
+      if (answer === 'yes') {
+        s.visit.mismatchConfirmed = [...s.visit.mismatchConfirmed, ...findings.map((f) => f.field)]
+        s.mismatchAsked = true
+        return advance(s, [])
+      }
+      if (answer === 'no') {
+        clearFields(s, findings)
+        return advance(s, [])
+      }
+      return advance(s, [])
+    }
+
     case 'recheck': {
       if (answer === 'no') {
         const f = s.recheck.shift()
@@ -430,8 +603,12 @@ export function step(prev: EngineState, event: EngineEvent, register: Woman[] = 
   }
 
   // Default path: merge whatever she said, then decide what to ask next.
+  const asked = s.asking
+  const before = structuredClone(s.visit)
   const understood = absorb(s, ex, ev, register)
   const say: string[] = []
   if (!understood) say.push(t(lang, 'notUnderstood'))
+  // She answered something else: keep it, say so, and the same question is asked again below.
+  else if (asked && (missingRequired(s.visit) as string[]).includes(asked) && hasVisitFields(ex)) say.push(notedText(lang, before, s.visit))
   return advance(s, say)
 }

@@ -1,4 +1,5 @@
 import { validLmp } from './schema'
+import type { ComparableVisit } from './compare'
 import type { SourceKey, Visit, Woman } from './types'
 
 const slug = (name: string) =>
@@ -14,7 +15,7 @@ export function womanIdFor(name: string, ward: number | null): string {
 }
 
 /** The person-level fields a new visit may carry over from her earlier visits. */
-export const CARRY_OVER = ['age', 'husbandName', 'mobile', 'lmpDate', 'gravida', 'para', 'previousCaesarean'] as const
+export const CARRY_OVER = ['age', 'husbandName', 'mobile', 'lmpDate', 'gravida', 'para', 'previousCaesarean', 'heightCm', 'rchId'] as const
 
 type RegisterVisit = Pick<Visit, 'beneficiaryId' | 'spokenName' | 'spokenWard' | 'visitDate' | 'ancVisitNo'> &
   Pick<Visit, (typeof CARRY_OVER)[number]> & { savedAt?: string }
@@ -47,8 +48,11 @@ export function buildRegister(visits: RegisterVisit[]): Woman[] {
       gravida: latest('gravida'),
       para: latest('para'),
       previousCaesarean: latest('previousCaesarean'),
+      heightCm: latest('heightCm'),
+      rchId: latest('rchId'),
       visitCount: list.length,
       lastVisitDate: newestFirst[0].visitDate,
+      lastVisit: newestFirst[0] as unknown as ComparableVisit,
     })
   }
   return out.filter((w) => w.name).sort((a, b) => a.name.localeCompare(b.name))
@@ -69,6 +73,8 @@ export function carryOver(visit: Visit, woman: Woman): Visit {
   }
   if (next.gravida == null && woman.gravida != null) ((next.gravida = woman.gravida), mark('gravida'))
   if (next.para == null && woman.para != null) ((next.para = woman.para), mark('para'))
+  if (next.heightCm == null && woman.heightCm != null) ((next.heightCm = woman.heightCm), mark('heightCm'))
+  if (next.rchId == null && woman.rchId != null) ((next.rchId = woman.rchId), mark('rchId'))
   if (next.previousCaesarean == null && woman.previousCaesarean != null) {
     next.previousCaesarean = woman.previousCaesarean
     mark('previousCaesarean')

@@ -1,3 +1,4 @@
+import { suppressMilder } from './symptomRules.ts'
 import type {
   Channel,
   Counselling,
@@ -19,6 +20,7 @@ export const RANGES = {
   bpDiastolic: { min: 40, max: 140 },
   hb: { min: 3, max: 18 },
   weightKg: { min: 30, max: 120 },
+  heightCm: { min: 120, max: 200 },
   pulse: { min: 40, max: 180 },
   age: { min: 10, max: 60 },
   gravida: { min: 1, max: 15 },
@@ -52,6 +54,15 @@ export const SYMPTOM_VALUES: Symptom[] = [
   'leaking_fluid',
   'breathlessness',
   'jaundice',
+  'fainting',
+  'high_fever',
+  'severe_vomiting',
+  'vomiting',
+  'fall_injury',
+  'preterm_labour',
+  'chest_pain',
+  'abdominal_pain_mild',
+  'dizziness',
   'none',
 ]
 
@@ -81,6 +92,7 @@ export function emptyVisit(): Visit {
     bpDiastolic: null,
     pulse: null,
     weightKg: null,
+    heightCm: null,
     hbTested: null,
     hb: null,
     urineTest: null,
@@ -96,6 +108,8 @@ export function emptyVisit(): Visit {
     referredTo: null,
     nextVisitDate: null,
     notes: '',
+    coverForAsha: null,
+    mismatchConfirmed: [],
     referral: { needed: false, reasons: [] },
     highRisk: false,
     riskFactors: [],
@@ -111,6 +125,7 @@ export const validBp = (sys: number, dia: number) =>
   Number.isInteger(sys) && Number.isInteger(dia) && inRange(sys, RANGES.bpSystolic) && inRange(dia, RANGES.bpDiastolic) && sys > dia
 export const validHb = (v: number) => inRange(v, RANGES.hb)
 export const validWeight = (v: number) => inRange(v, RANGES.weightKg)
+export const validHeight = (v: number) => inRange(v, RANGES.heightCm)
 export const validPulse = (v: number) => intIn(v, RANGES.pulse)
 export const validAge = (v: number) => intIn(v, RANGES.age)
 export const validGravida = (v: number) => intIn(v, RANGES.gravida)
@@ -220,6 +235,8 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
   put('previousCaesarean', 'previousCaesarean', ex.previousCaesarean, typeof ex.previousCaesarean === 'boolean')
   put('pulse', 'pulse', ex.pulse, ex.pulse != null && validPulse(ex.pulse))
   put('weightKg', 'weightKg', ex.weightKg, ex.weightKg != null && validWeight(ex.weightKg))
+  // whole centimetres: 5 ft 2 in is 157 cm, not 157.48
+  put('heightCm', 'heightCm', ex.heightCm != null ? Math.round(ex.heightCm) : null, ex.heightCm != null && validHeight(ex.heightCm))
   put('urineTest', 'urineTest', ex.urineTest, !!ex.urineTest && URINE_VALUES.includes(ex.urineTest))
   put('ttDoses', 'ttDoses', ex.ttDoses, !!ex.ttDoses && TT_VALUES.includes(ex.ttDoses))
   put('ifaStatus', 'ifaStatus', ex.ifaStatus, !!ex.ifaStatus && IFA_VALUES.includes(ex.ifaStatus))
@@ -257,7 +274,8 @@ export function mergeExtracted(base: Visit, ex: Extracted, opts: MergeOptions): 
     const incoming = ex.symptoms.filter((s) => SYMPTOM_VALUES.includes(s))
     const real = incoming.filter((s) => s !== 'none')
     let next: Symptom[]
-    if (real.length) next = union(visit.symptoms.filter((s) => s !== 'none'), real)
+    // two readings of one sentence (the rules and the AI helper) may each name a form of the same thing: the worse one stays
+    if (real.length) next = suppressMilder(union(visit.symptoms.filter((s) => s !== 'none'), real))
     else if (incoming.includes('none') && visit.symptoms.filter((s) => s !== 'none').length === 0) next = ['none']
     else next = visit.symptoms
     if (next.join() !== visit.symptoms.join()) {

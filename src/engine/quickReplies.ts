@@ -1,4 +1,5 @@
 import { t } from '../data/prompts'
+import { tx } from '../data/uiExtra'
 import type { EngineState, Lang, Visit, Woman } from '../domain/types'
 
 export interface QuickReply {
@@ -27,12 +28,32 @@ export function quickReplies(s: EngineState): QuickReply[] {
     { label: t(lang, 'chip.yes'), text: t(rule, 'chip.yes') },
     { label: t(lang, 'chip.no'), text: t(rule, 'chip.no') },
   ]
+  // a worry was just said: the danger signs first, each sending a phrase the rules already read (so the SOS offer follows as usual)
+  if (s.triage) {
+    const w = (hindi: string, english: string) => (rule === 'hi' ? hindi : english)
+    return [
+      { label: tx(lang, 'tri.bleeding'), text: w('खून आ रहा है', 'bleeding') },
+      { label: tx(lang, 'tri.fits'), text: w('दौरे', 'fits') },
+      { label: tx(lang, 'tri.fever'), text: w('बुखार है', 'fever') },
+      { label: tx(lang, 'tri.fainted'), text: w('बेहोश हो गई', 'she fainted') },
+      { label: tx(lang, 'tri.pain'), text: w('तेज पेट दर्द', 'severe stomach pain') },
+      { label: tx(lang, 'tri.breath'), text: w('सांस फूल रही है', 'difficulty breathing') },
+      { label: tx(lang, 'tri.baby'), text: w('बच्चा नहीं हिल रहा', 'baby not moving') },
+      { label: tx(lang, 'tri.water'), text: w('पानी आ रहा है', 'water broke') },
+    ]
+  }
   switch (s.asking) {
     case 'confirm':
       return [] // she presses Save, or tells me what to change
     case 'recheck':
     case 'discard':
+    case 'mismatch':
       return yesNo
+    case 'otherAsha':
+      return [
+        { label: t(lang, 'chip.covering', { asha: s.otherAsha?.ashaName ?? '' }), text: rule === 'hi' ? 'उनकी जगह' : 'covering' },
+        { label: t(lang, 'chip.differentWoman'), text: rule === 'hi' ? 'दूसरी महिला' : 'different woman' },
+      ]
     case 'extra':
       return [{ label: t(lang, 'chip.nothingMore'), text: rule === 'hi' ? 'और कुछ नहीं' : 'nothing more' }]
     case 'hb':
@@ -79,6 +100,7 @@ export function changedFields(prev: Visit, next: Visit): string[] {
   check('bp', [prev.bpSystolic, next.bpSystolic], [prev.bpDiastolic, next.bpDiastolic])
   check('pulse', [prev.pulse, next.pulse])
   check('weight', [prev.weightKg, next.weightKg])
+  check('height', [prev.heightCm, next.heightCm])
   check('hb', [prev.hbTested, next.hbTested], [prev.hb, next.hb])
   check('urine', [prev.urineTest, next.urineTest])
   check('fetal', [prev.fetalMovement, next.fetalMovement])

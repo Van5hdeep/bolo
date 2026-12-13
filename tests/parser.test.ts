@@ -99,6 +99,11 @@ describe('parser: TT, IFA, symptoms, other', () => {
     expect(parse('TT nahi laga').ttDoses).toBe('0')
     expect(parse('dono', { expected: 'ttDoses' }).ttDoses).toBe('2')
   })
+  it('Td (the new name for TT) is read too', () => {
+    expect(parse('Td dono lag gaye').ttDoses).toBe('2')
+    expect(parse('td booster').ttDoses).toBe('booster')
+    expect(parse('Td nahi laga').ttDoses).toBe('0')
+  })
   it('ward number is not read as a TT dose', () => {
     expect(parse('TT lag gaye ward 2').ttDoses).toBeUndefined()
   })
@@ -119,6 +124,25 @@ describe('parser: TT, IFA, symptoms, other', () => {
   it('weight', () => {
     expect(parse('weight 58 kg').weightKg).toBe(58)
     expect(parse('55 kilo').weightKg).toBe(55)
+  })
+  it('height, in cm or feet and inches, without disturbing weight or BP', () => {
+    expect(parse('height 152 cm').heightCm).toBe(152)
+    expect(parse('lambai 150').heightCm).toBe(150)
+    expect(parse('5 feet 2 inches').heightCm).toBe(157)
+    expect(parse('5 foot').heightCm).toBe(152)
+    const r = parse('BP 118 over 72, weight 96 kg, height 160 cm')
+    expect([r.bpSystolic, r.bpDiastolic, r.weightKg, r.heightCm]).toEqual([118, 72, 96, 160])
+    expect(parse('height 90 cm').heightCm).toBeUndefined()
+    expect(parse("5'2").heightCm).toBe(157)
+    expect(parse('5’4"').heightCm).toBe(163)
+  })
+  it('a lone number is the answer to the question asked only when nothing else is said', () => {
+    expect(parse('10.5', { expected: 'hb' }).hb).toBe(10.5)
+    const r = parse("her height was 5'2 and weight was 98kg", { expected: 'hb' })
+    expect(r.hb).toBeUndefined()
+    expect([r.heightCm, r.weightKg]).toEqual([157, 98])
+    expect(parse('weight 60 and 7', { expected: 'hb' }).hb).toBeUndefined()
+    expect(parse('7', { expected: 'gestationMonth' }).gestationMonth).toBe(7)
   })
   it('never invents a field', () => {
     const r = parse('theek hai')

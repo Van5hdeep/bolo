@@ -141,3 +141,9 @@ describe('parser: the extra fields', () => {
     expect(parse('private').placeOfDelivery).toBeUndefined()
   })
 })
+
+describe('height', () => {
+  it('is kept in whole centimetres', () => {
+    expect(merge({ heightCm: 157.48 }).heightCm).toBe(157)
+  })
+})
