@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isRatableCase, starsText } from '../domain/rating'
 import { reasonText, symptomText, t } from '../data/prompts'
+import { fetchHealth } from '../voice/api'
+import { ERROR_NOTICE } from '../voice/errors'
+import { canRecord, createServerRecognizer } from '../voice/serverStt'
 import { createRecognizer, sttSupported } from '../voice/stt'
-import type { Recognizer, SpeechErrorKind } from '../voice/stt'
+import type { Recognizer, RecognizerHandlers, SpeechErrorKind } from '../voice/stt'
+import { hasServerVoice } from '../engine/language'
 import { MicButton } from './MicButton'
 import { tx } from '../data/uiExtra'
 import type { DemoUser } from '../data/demoUsers'
@@ -58,23 +62,35 @@ function RateBlock({ caseId, user, lang, rated, onDone }: { caseId: string; user
   const rec = useRef<Recognizer | null>(null)
   const [listening, setListening] = useState(false)
   const [micNote, setMicNote] = useState<string | null>(null)
+  // our own voice server (Gnani) is tried first, like the chat: the browser's recogniser often fails in embedded browsers
+  const [serverVoice, setServerVoice] = useState(false)
   useEffect(() => () => rec.current?.abort(), [])
+  useEffect(() => {
+    let live = true
+    fetchHealth()
+      .then((h) => live && setServerVoice(h.stt && canRecord() && hasServerVoice(lang)))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [lang])
   const micStart = () => {
     if (rec.current) return
     setMicNote(null)
-    const r = createRecognizer(lang, {
+    const handlers: RecognizerHandlers = {
       onInterim: () => {},
       // what she said is added to the box, and she can edit it before saving
       onResult: (res) => {
         const said = (res.text ?? '').trim()
         if (said) setComment((c) => (c.trim() ? `${c.trim()} ${said}` : said))
       },
-      onError: (kind: SpeechErrorKind) => setMicNote(t(lang, kind === 'permission' || kind === 'no-mic' ? 'ui.permission' : 'ui.speechError')),
+      onError: (kind: SpeechErrorKind) => setMicNote(t(lang, ERROR_NOTICE[kind])),
       onEnd: () => {
         rec.current = null
         setListening(false)
       },
-    })
+    }
+    const r = (serverVoice ? createServerRecognizer(lang, [], handlers) : null) ?? createRecognizer(lang, handlers)
     if (!r) return
     rec.current = r
     setListening(true)
@@ -136,7 +152,7 @@ function RateBlock({ caseId, user, lang, rated, onDone }: { caseId: string; user
         aria-label={tx(lang, 'anm.rate.comment')}
         onChange={(e) => setComment(e.target.value)}
       />
-      {sttSupported() && (
+      {(serverVoice || sttSupported()) && (
         <div className="rate-mic">
           <MicButton lang={lang} listening={listening} blocked={busy} onStart={micStart} onStop={() => rec.current?.stop()} onTooShort={() => setMicNote(t(lang, 'ui.holdHint'))} />
           {micNote && <p className="muted small">{micNote}</p>}

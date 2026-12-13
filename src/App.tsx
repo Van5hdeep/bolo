@@ -35,21 +35,12 @@ import type { DemoUser } from './data/demoUsers'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
 import type { Health } from './voice/api'
+import { ERROR_NOTICE } from './voice/errors'
 import { canRecord, createServerRecognizer } from './voice/serverStt'
 import { createRecognizer, pickBestAlternative, sttSupported } from './voice/stt'
 import type { Recognizer, SpeechErrorKind, SpeechResult } from './voice/stt'
 import { createSpeaker, ttsSupported } from './voice/tts'
 import type { Speaker } from './voice/tts'
-
-const ERROR_NOTICE: Record<SpeechErrorKind, PromptKey> = {
-  permission: 'ui.permission',
-  'no-mic': 'ui.noMic',
-  network: 'ui.network',
-  server: 'ui.serverDown',
-  service: 'ui.serviceError',
-  busy: 'ui.busy',
-  other: 'ui.speechError',
-}
 
 interface SubmitOptions {
   channel: Channel

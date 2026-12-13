@@ -372,3 +372,15 @@ describe('every way an emergency can end has its words, in every language', () =
     }
   })
 })
+
+import { ERROR_NOTICE } from '../src/voice/errors'
+import { t } from '../src/data/prompts'
+
+describe('every way speech can fail says something specific, in every language', () => {
+  it('each error kind has a message in English, Hindi and Marathi', () => {
+    for (const kind of Object.keys(ERROR_NOTICE) as Array<keyof typeof ERROR_NOTICE>) {
+      for (const lang of ['en', 'hi', 'mr'] as const) expect(t(lang, ERROR_NOTICE[kind]), `${lang} ${kind}`).toBeTruthy()
+    }
+    expect(ERROR_NOTICE.network).not.toBe(ERROR_NOTICE.other)
+  })
+})
