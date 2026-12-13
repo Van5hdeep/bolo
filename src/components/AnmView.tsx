@@ -40,6 +40,8 @@ export function AnmView({ user, lang, onLogout }: { user: DemoUser; lang: Lang; 
   const [records, setRecords] = useState<RegistryRecord[]>([])
   const [backend, setBackend] = useState<'file' | 'supabase' | null>(null)
   const [down, setDown] = useState(false)
+  /** when a load last worked; null until one has, so an empty page is not mistaken for "showing the last copy" */
+  const [lastGood, setLastGood] = useState<Date | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -49,6 +51,7 @@ export function AnmView({ user, lang, onLogout }: { user: DemoUser; lang: Lang; 
       setRecords(data.records)
       setBackend(data.backend)
       setDown(false)
+      setLastGood(new Date())
     } catch {
       setDown(true)
     }
@@ -92,7 +95,10 @@ export function AnmView({ user, lang, onLogout }: { user: DemoUser; lang: Lang; 
 
       {down && (
         <p className="anm-down" role="status">
-          <span aria-hidden="true">!</span> {tx(lang, 'anm.unreachable')}
+          <span aria-hidden="true">!</span>{' '}
+          {lastGood
+            ? `${tx(lang, 'anm.unreachable')} (${tx(lang, 'anm.lastUpdate', { time: lastGood.toLocaleTimeString(`${lang}-IN`, { hour: '2-digit', minute: '2-digit', hour12: false }) })})`
+            : tx(lang, 'anm.unreachableYet')}
         </p>
       )}
 

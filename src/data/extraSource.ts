@@ -191,6 +191,8 @@ export const en = {
   'demo.signalOff': 'Network off',
   'demo.reset': 'Reset demo',
   'demo.resetAsk': "Clear this browser's demo data (logins, saved visits, emergencies) on both screens? The register on the server is not touched.",
+  'anm.unreachableYet': 'Cannot reach the register yet. Visits will show here once it\'s back.',
+  'anm.lastUpdate': 'last update {time}',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -325,4 +327,7 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'log.rch': 'RCH आईडी',
   'rch.error': 'पूरे 12 अंक लिखिए।',
   'rch.hint': 'चाहें तो, 12 अंक',
+  'anm.unreachable': 'रजिस्टर तक नहीं पहुँच पा रहे। आख़िरी प्रति दिखा रहे हैं।',
+  'anm.unreachableYet': 'रजिस्टर तक अभी नहीं पहुँच पा रहे। वह चालू होते ही विज़िट यहाँ दिखेंगी।',
+  'anm.lastUpdate': 'आख़िरी अपडेट {time}',
 }
