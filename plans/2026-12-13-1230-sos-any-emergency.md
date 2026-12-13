@@ -111,7 +111,7 @@ Call the advisor before starting.
 
 **Check:** typing `tabiyat kharab hai` shows the question and the chips and raises no SOS; tapping Fainted raises the "emergency now" offer; `tabiyat kharab hai, khoon aa raha hai` goes straight to the emergency offer without the question. Tests for the parser flag and the conversation reply. Commit: `Vague concern asks one danger question`.
 
-### 4. Marathi (10 min)
+### 4. Marathi (10 min) — DONE (commit `Danger signs in Marathi`; mr labels were added in step 2)
 - Marathi phrases for every code and for the concern list, in Devanagari, in the same lists: for example `रक्तस्राव`, `रक्त जात आहे` (bleeding), `झटके`, `फिट` (fits), `ताप` (fever), `खूप ताप` (high fever), `पोटात दुखते`, `पोट दुखते` (stomach ache), `पोटात खूप दुखते` (severe), `बेशुद्ध` (fainting), `उलटी`, `उलट्या` (vomiting), `सतत उलट्या` (severe vomiting), `धाप लागते`, `श्वास घेता येत नाही` (breathlessness), `पाणी जात आहे`, `पिशवी फुटली` (water), `पडली` (fall), `बाळ हालचाल कमी`, `बाळ हलत नाही` (baby), `छातीत दुखते` (chest pain), `चक्कर` (dizziness), `कावीळ` (jaundice), `डोके खूप दुखते` (severe headache), `अंधुक दिसते` (blurred vision).
 - Marathi labels for the new codes in `mr.json`.
 

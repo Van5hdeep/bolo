@@ -257,3 +257,58 @@ describe('an open emergency: "nothing is fine" is not "it is over"', () => {
   it('bleeding has not stopped', () => expect(sosStepFromSpeech('bleeding has not stopped')).toBeNull())
   it('sab theek hai is still over', () => expect(sosStepFromSpeech('sab theek hai')).toEqual({ over: true }))
 })
+
+// ---------------------------------------------------------------- step 4: Marathi
+
+describe('Marathi phrases', () => {
+  const MR: Array<[Symptom, string[]]> = [
+    ['bleeding', ['रक्तस्राव', 'रक्त जात आहे']],
+    ['convulsions', ['झटके', 'फिट']],
+    ['fever', ['ताप आहे']],
+    ['high_fever', ['खूप ताप', 'तिला खूप ताप आहे']],
+    ['abdominal_pain_mild', ['पोटात दुखते', 'पोट दुखते']],
+    ['abdominal_pain', ['पोटात खूप दुखते']],
+    ['fainting', ['बेशुद्ध झाली']],
+    ['vomiting', ['उलटी झाली', 'उलट्या होत आहेत']],
+    ['severe_vomiting', ['सतत उलट्या']],
+    ['breathlessness', ['धाप लागते', 'श्वास घेता येत नाही']],
+    ['leaking_fluid', ['पाणी जात आहे', 'पिशवी फुटली']],
+    ['fall_injury', ['ती पडली']],
+    ['reduced_fetal_movement', ['बाळ हलत नाही', 'बाळ हालचाल कमी']],
+    ['chest_pain', ['छातीत दुखते']],
+    ['dizziness', ['चक्कर येते']],
+    ['jaundice', ['कावीळ']],
+    ['severe_headache', ['डोके खूप दुखते']],
+    ['blurred_vision', ['अंधुक दिसते']],
+  ]
+  for (const [sym, phrases] of MR) {
+    for (const p of phrases) it(`${p} → ${sym}`, () => expect(syms(p)).toEqual([sym]))
+  }
+
+  it('a Marathi negation cancels', () => {
+    expect(syms('ताप नाही')).toEqual([])
+    expect(syms('रक्तस्राव नाही')).toEqual([])
+    expect(syms('काही त्रास नाही')).toEqual(['none'])
+  })
+
+  it('with the form language on Marathi, "तिला खूप ताप आहे" is an emergency, in Marathi', () => {
+    let r = step(initialState('mr', false), { type: 'NEW_VISIT' }, [])
+    r = step(r.state, { type: 'UTTERANCE', text: 'Sunita Devi ward 4', channel: 'typed' }, [])
+    const text = 'तिला खूप ताप आहे'
+    r = step(r.state, { type: 'UTTERANCE', text, channel: 'typed', extracted: parse(text, extractContext(r.state)) }, [])
+    expect(emergencyLevel(r.state.visit.referral.reasons)).toBe('now')
+    expect(r.say).toContain('खूप ताप')
+    expect(r.say).toContain('आणीबाणी'.slice(0, 3)) // the Marathi word for emergency is in the line, not the English one
+    expect(r.say).not.toContain('emergency')
+  })
+})
+
+describe('adding symptom phrases never changes the Td answers', () => {
+  it.each(['सर्व ठीक', 'काही त्रास नाही', 'sab theek hai'])('%s is not a Td dose count', (text) => {
+    expect(parse(text, { expected: 'ttDoses', allowName: false }).ttDoses).toBeUndefined()
+  })
+  it('the Td answers still read as before', () => {
+    expect(parse('dono', { expected: 'ttDoses' }).ttDoses).toBe('2')
+    expect(parse('booster', { expected: 'ttDoses' }).ttDoses).toBe('booster')
+  })
+})
