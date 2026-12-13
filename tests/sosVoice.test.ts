@@ -74,6 +74,12 @@ describe('sosStepFromSpeech: the emergency is over', () => {
   })
 })
 
+describe('sosStepFromSpeech: an ordinary answer is not "the emergency is over"', () => {
+  it.each(['theek hai', 'haan theek hai', 'BP 120 by 80 stable', 'Hb 9 stable', 'ठीक है'])('%s', (x) => {
+    expect(step(x)).toBeNull()
+  })
+})
+
 describe('sosStepFromSpeech: everything else is left for the visit', () => {
   it.each(['BP 140 by 90', 'aaj aayi thi', 'Hb 8.9', 'sixth month', 'Td 2 doses', 'planned place of delivery PHC', 'kal ambulance ka number', 'left leg swelling', 'normal', ''])('%s', (t) => {
     expect(step(t)).toBeNull()

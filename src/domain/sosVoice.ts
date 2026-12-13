@@ -88,7 +88,7 @@ const FACILITIES: Array<[Facility, RegExp]> = [
 /** "it is over", with no outcome: contained, stable, bleeding stopped, emergency finished */
 const OVER = new RegExp(
   [
-    w('contained|under control|stable|settled|stabilised|stabilized|all (?:fine|ok|okay)|sab theek|theek hai|theek ho gayi|bleeding (?:has )?stopped|bleeding ruk gaya|khoon ruk gaya|emergency (?:is )?(?:over|handled|done|finished|khatam|ho gaya)'),
+    w('contained|under control|stable|settled|stabilised|stabilized|all (?:fine|ok|okay)|sab theek|theek ho gayi|bleeding (?:has )?stopped|bleeding ruk gaya|khoon ruk gaya|emergency (?:is )?(?:over|handled|done|finished|khatam|ho gaya)'),
     /आपातकाल (?:ख़त्म|खत्म|हो गया)|सब ठीक|ख़ून रुक गया|खून रुक गया|आणीबाणी संपली|सर्व ठीक|रक्तस्राव थांबला|रक्त थांबले/,
   ]
     .map((r) => r.source)
@@ -111,6 +111,6 @@ export function sosStepFromSpeech(text: string): SosSpeech | null {
   if (REACH.test(t) && (facility || HOSPITAL.test(t) || !vehicle)) return facility ? { step: 'reached', facility } : { step: 'reached' }
   if (vehicle && ARRIVE.test(t)) return { step: 'arrived' }
   // last: a step named in the same breath is the more specific news
-  if (OVER.test(t)) return { over: true }
+  if (OVER.test(t) && !/[0-9०-९]/.test(t)) return { over: true }
   return null
 }
