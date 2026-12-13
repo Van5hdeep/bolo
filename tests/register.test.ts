@@ -40,12 +40,13 @@ describe('buildRegister', () => {
 })
 
 describe('carryOver', () => {
-  const woman = { id: 'w:a:1', name: 'A', ward: 1, age: 30, husbandName: 'H', mobile: null, lmpDate: '2026-04-10', gravida: 3, para: 2, previousCaesarean: true, visitCount: 1, lastVisitDate: '2026-10-01' }
+  const woman = { id: 'w:a:1', name: 'A', ward: 1, age: 30, husbandName: 'H', mobile: null, lmpDate: '2026-04-10', gravida: 3, para: 2, previousCaesarean: true, heightCm: 152, visitCount: 1, lastVisitDate: '2026-10-01' }
 
   it('fills empty details and marks them as coming from her record', () => {
     const v = carryOver(visit({ visitDate: '2026-11-30' }), woman)
     expect(v.age).toBe(30)
     expect(v.previousCaesarean).toBe(true)
+    expect(v.heightCm).toBe(152)
     expect(v.source.age).toEqual({ source: 'record', confidence: 1 })
     expect(v.mobile).toBeNull()
   })

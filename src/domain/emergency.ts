@@ -1,0 +1,73 @@
+/**
+ * How urgent a danger sign is, and what to tell the ambulance call-taker.
+ *
+ * Two levels, plain rules (decision support, to be reviewed by a doctor):
+ *   now    take her to the hospital at once, by ambulance: bleeding, fits, very high BP or BP with
+ *          protein in the urine, severe headache or blurred vision, baby not moving, severe belly
+ *          pain, water leaking, breathlessness. (ASHA module: danger signs that need immediate
+ *          referral to the FRU / hospital.)
+ *   today  she must be seen at the PHC today: raised BP on its own, very low Hb.
+ *
+ * India: 108 is the emergency ambulance, 102 is free transport for pregnant women (JSSK),
+ * 112 is the single emergency number. The call is free and needs only a phone signal.
+ */
+import type { Visit } from './types'
+
+export type EmergencyLevel = 'now' | 'today'
+
+export const NOW_CODES = [
+  'bleeding',
+  'convulsions',
+  'bp_very_high',
+  'preeclampsia',
+  'severe_headache',
+  'blurred_vision',
+  'reduced_fetal_movement',
+  'abdominal_pain',
+  'leaking_fluid',
+  'breathlessness',
+] as const
+
+export const TODAY_CODES = ['bp_high', 'hb_severe'] as const
+
+/** The most urgent level among these danger-rule reasons, or null if none. */
+export function emergencyLevel(reasons: string[]): EmergencyLevel | null {
+  if (reasons.some((r) => (NOW_CODES as readonly string[]).includes(r))) return 'now'
+  if (reasons.some((r) => (TODAY_CODES as readonly string[]).includes(r))) return 'today'
+  return null
+}
+
+/** Reasons that make it an emergency now, most serious first. */
+export const nowReasons = (reasons: string[]) => NOW_CODES.filter((c) => reasons.includes(c))
+
+export interface CallFacts {
+  month: number | null
+  signs: string[]
+  bp: string | null
+  name: string | null
+  ward: number | null
+  village: string
+  ashaName: string
+}
+
+export function callFacts(v: Visit, village: string, ashaName: string): CallFacts {
+  return {
+    month: v.gestationMonth,
+    signs: v.referral.reasons,
+    bp: v.bpSystolic != null && v.bpDiastolic != null ? `${v.bpSystolic}/${v.bpDiastolic}` : null,
+    name: v.spokenName,
+    ward: v.spokenWard,
+    village,
+    ashaName,
+  }
+}
+
+/** Minutes after the call before the app asks whether the ambulance has come (NAS: up to 30 rural). */
+export const LATE_AFTER_MIN = 30
+
+export type SosStep = 'called' | 'arrived' | 'left' | 'reached' | 'seen'
+export const SOS_STEPS: SosStep[] = ['called', 'arrived', 'left', 'reached', 'seen']
+export type Facility = 'phc' | 'chc' | 'fru' | 'district' | 'private'
+export const FACILITIES: Facility[] = ['phc', 'chc', 'fru', 'district', 'private']
+export type Outcome = 'admitted' | 'referred_higher' | 'sent_home' | 'delivered'
+export const OUTCOMES: Outcome[] = ['admitted', 'referred_higher', 'sent_home', 'delivered']

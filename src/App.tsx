@@ -16,7 +16,17 @@ import { extract } from './engine/extractor'
 import { hasServerVoice } from './engine/language'
 import { changedFields, quickReplies } from './engine/quickReplies'
 import { rememberLanguage, savedLanguage } from './store/language'
-import { deleteVisit, listVisits, saveVisit, submitVisits } from './store/visits'
+import { deleteVisit, listVisits, onVisitsChange, saveVisit, submitVisits } from './store/visits'
+import { refreshPending, syncNow } from './store/sync'
+import { mergeRegister, onSharedChange, sharedWomen } from './store/shared'
+import { SyncBadge } from './components/SyncBadge'
+import { Bell, Inbox } from './components/Inbox'
+import { SosCard, SosOffer, stepLabel } from './components/SosCard'
+import { tx } from './data/uiExtra'
+import { emergencyLevel, SOS_STEPS } from './domain/emergency'
+import type { EmergencyLevel } from './domain/emergency'
+import { listSos, onSosChange, raiseSos } from './store/sos'
+import type { DemoUser } from './data/demoUsers'
 import type { SavedVisit } from './store/visits'
 import { fetchHealth } from './voice/api'
 import type { Health } from './voice/api'
@@ -42,13 +52,21 @@ interface SubmitOptions {
   detectedLang?: Lang | null
 }
 
+/** Words that start emergency help at any moment (English, Hinglish, Hindi, Marathi). */
+const SOS_WORDS = /\b(sos|emergency|emergancy|madad|bachao)\b|आपातकाल|मदद|बचाओ|इमरजेंसी|आणीबाणी/i
+
 const clock = (lang: Lang) =>
   new Date().toLocaleTimeString(`${lang}-IN`, { hour: '2-digit', minute: '2-digit', hour12: false })
 
-export default function App() {
+export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: () => void } = {}) {
   const [saved, setSaved] = useState<SavedVisit[]>(() => listVisits())
+  // visits change when they are saved, deleted or confirmed by the register
+  useEffect(() => onVisitsChange(() => setSaved(listVisits())), [])
   // The register is built only from visits this worker has saved. It starts empty.
-  const register = useMemo<Woman[]>(() => buildRegister(saved), [saved])
+  // ...plus the sub-centre's women from the ANM register, each marked as hers or another ASHA's
+  const [shared, setShared] = useState(sharedWomen)
+  useEffect(() => onSharedChange(() => setShared(sharedWomen())), [])
+  const register = useMemo<Woman[]>(() => (user ? mergeRegister(buildRegister(saved), shared, user.id) : buildRegister(saved)), [saved, shared, user])
   const registerRef = useRef(register)
   registerRef.current = register
   const stats = useMemo(() => computeStats(saved), [saved])
@@ -128,6 +146,79 @@ export default function App() {
     setMessages((m) => [...m, { id: nextId.current++, who, text, at: clock(lang) }])
   }
 
+  // ---- emergencies
+  const [sosList, setSosList] = useState(listSos)
+  useEffect(() => onSosChange(() => setSosList(listSos())), [])
+  const openEmergencies = sosList.filter((s) => !s.closedAt)
+  const pushCard = (card: Omit<Message, 'id' | 'who' | 'text' | 'at'>) =>
+    setMessages((m) => [...m, { id: nextId.current++, who: 'app', text: '', at: clock(engineRef.current.lang), ...card }])
+
+  /** After a step: a danger sign that was not there before brings the emergency offer. */
+  const offerIfDanger = (before: EngineState, after: EngineState) => {
+    const fresh = after.warned.filter((c) => !before.warned.includes(c))
+    if (!fresh.length) return
+    const level = emergencyLevel(after.visit.referral.reasons)
+    if (!level) return
+    // one open emergency for this woman is enough
+    if (openEmergencies.some((s) => s.beneficiaryId && s.beneficiaryId === after.visit.beneficiaryId)) return
+    pushCard({ kind: 'sos-offer', level, signs: after.visit.referral.reasons })
+  }
+
+  /** Start emergency help for the woman in the current visit (or one not named yet). */
+  const startSos = (level: EmergencyLevel, signs: string[]) => {
+    const v = engineRef.current.visit
+    const ev = raiseSos({
+      beneficiaryId: v.beneficiaryId,
+      visitId: null,
+      womanName: v.spokenName ?? '',
+      ward: v.spokenWard,
+      gestationMonth: v.gestationMonth,
+      bp: v.bpSystolic != null && v.bpDiastolic != null ? `${v.bpSystolic}/${v.bpDiastolic}` : null,
+      hb: v.hbTested ? v.hb : null,
+      signs: signs.length ? signs : v.referral.reasons,
+      level,
+    })
+    setMessages((m) => m.map((x) => (x.kind === 'sos-offer' ? { ...x, used: true } : x)))
+    reply(tx(engineRef.current.lang, 'sos.chat.started'), engineRef.current.lang)
+    pushCard({ kind: 'sos', sosId: ev.id })
+    refreshPending()
+    void syncNow()
+  }
+
+  const declineSos = (m: Message) => {
+    setMessages((list) => list.map((x) => (x.id === m.id ? { ...x, used: true } : x)))
+    if (m.level === 'today') reply(tx(engineRef.current.lang, 'sos.phcTodayNoted'), engineRef.current.lang)
+  }
+
+  const renderCard = (m: Message) =>
+    m.kind === 'sos-offer' ? (
+      <SosOffer
+        lang={uiLang}
+        level={m.level ?? 'now'}
+        signs={m.signs ?? []}
+        used={!!m.used}
+        onStart={() => startSos('now', m.signs ?? [])}
+        onDecline={() => declineSos(m)}
+      />
+    ) : m.kind === 'sos' && m.sosId ? (
+      <SosCard
+        id={m.sosId}
+        lang={uiLang}
+        village={user?.village ?? ''}
+        ashaName={user?.name ?? ''}
+        onSay={(text) => reply(text, engineRef.current.lang)}
+        onRead={(text) => speaker.speak(text, uiRef.current)}
+      />
+    ) : null
+
+  /** Go to an open emergency's card in the conversation (adding it there if this visit has none). */
+  const showEmergency = (id: string) => {
+    setScreen('visit')
+    setTab('chat')
+    setMessages((m) => (m.some((x) => x.sosId === id) ? m : [...m, { id: nextId.current++, who: 'app', text: '', at: clock(engineRef.current.lang), kind: 'sos', sosId: id }]))
+    setTimeout(() => document.getElementById(`sos-${id}`)?.scrollIntoView({ block: 'center' }), 80)
+  }
+
   /** Make a step result the current state, and flag which record fields it just filled. */
   const commit = (r: StepResult) => {
     const changed = changedFields(engineRef.current.visit, r.state.visit)
@@ -151,6 +242,8 @@ export default function App() {
     if (!r.ui.savedVisit) return
     saveVisit(r.ui.savedVisit)
     setSaved(listVisits())
+    refreshPending()
+    void syncNow()
   }
 
   // Tell her if there is no voice for the language being spoken back.
@@ -200,7 +293,13 @@ export default function App() {
         registerRef.current,
       )
       commit(r)
+      // "emergency", "SOS", "madad": what she said is still recorded, then emergency help starts at once
+      if (SOS_WORDS.test(heard) && !openEmergencies.some((x) => x.beneficiaryId && x.beneficiaryId === r.state.visit.beneficiaryId)) {
+        startSos('now', r.state.visit.referral.reasons)
+        return
+      }
       reply(r.say, r.state.lang)
+      offerIfDanger(cur, r.state)
       keepSaved(r)
     } finally {
       busyRef.current = false
@@ -310,11 +409,14 @@ export default function App() {
   const removeVisit = (id: string) => {
     deleteVisit(id)
     setSaved(listVisits())
+    refreshPending()
+    void syncNow()
   }
 
   const submitToAnm = (ids: string[]) => {
     submitVisits(ids)
     setSaved(listVisits())
+    void syncNow()
   }
 
   const toggleSound = () => {
@@ -355,7 +457,29 @@ export default function App() {
         onScreen={setScreen}
         onNewVisit={newVisit}
         savedCount={saved.length}
+        userName={user?.name}
+        onLogout={onLogout}
+        sync={
+          user ? (
+            <>
+              <Bell lang={uiLang} onOpen={() => setScreen('messages')} />
+              <SyncBadge lang={uiLang} />
+            </>
+          ) : undefined
+        }
       />
+
+      {openEmergencies.map((s) => {
+        const done = SOS_STEPS.filter((x) => s.steps[x])
+        const last = done[done.length - 1]
+        return (
+          <button key={s.id} type="button" className="sos-banner" onClick={() => showEmergency(s.id)}>
+            <span className="sos-flag">SOS</span> {tx(uiLang, 'sos.banner', { name: s.womanName || tx(uiLang, 'sos.unknownWoman') })}
+            {last && <span> · {stepLabel(uiLang, last)}</span>}
+            <span className="sos-banner-go">{tx(uiLang, 'sos.bannerOpen')} ›</span>
+          </button>
+        )
+      })}
 
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={screen === 'visit' && tab === 'chat'} className={screen === 'visit' && tab === 'chat' ? 'on' : ''} onClick={() => (setScreen('visit'), setTab('chat'))}>
@@ -375,10 +499,29 @@ export default function App() {
       </div>
 
       {screen === 'saved' && <SavedVisits visits={saved} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} onDelete={removeVisit} />}
+      {screen === 'messages' && <Inbox lang={uiLang} onBack={() => setScreen('visit')} />}
+      {screen === 'dashboard' && (
+        <section className="sos-dash" aria-label={tx(uiLang, 'sos.dash.title')}>
+          <h2>{tx(uiLang, 'sos.dash.title')}</h2>
+          {sosList.length === 0 && <p className="muted">{tx(uiLang, 'sos.dash.none')}</p>}
+          {sosList.map((s) => (
+            <SosCard
+              key={s.id}
+              id={s.id}
+              lang={uiLang}
+              village={user?.village ?? ''}
+              ashaName={user?.name ?? ''}
+              onSay={(text) => reply(text, engineRef.current.lang)}
+              onRead={(text) => speaker.speak(text, uiRef.current)}
+            />
+          ))}
+        </section>
+      )}
       {screen === 'dashboard' && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} />}
       {screen === 'visit' && (
         <div className="workspace" data-tab={tab}>
           <ChatPanel
+            renderCard={renderCard}
             lang={uiLang}
             messages={messages}
             quick={quick}
@@ -395,6 +538,8 @@ export default function App() {
             onStart={startListening}
             onStop={stopListening}
             onTooShort={tooShort}
+            canSave={missing === 0 && engine.phase !== 'SAVED' && !engine.otherAsha && engine.asking !== 'mismatch'}
+            onSave={saveNow}
           />
           <RecordPanel
             visit={engine.visit}

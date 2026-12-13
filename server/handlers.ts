@@ -5,10 +5,15 @@
  *   GET  /api/health   which optional services are configured (booleans only, never a key)
  *   POST /api/stt      raw audio body (wav, mp3, ogg, flac, aac, m4a), ?lang=hi|en  ->  { text }
  *   POST /api/tts      { text, lang }                                              ->  audio/mpeg
+ *   POST /api/sync, GET /api/registry, POST /api/sos/ack: the ANM register (./registryRoutes.ts)
  */
 import { asLang, isConfigured, isTtsAllowed, supportedAudio, synthesize, transcribe } from './gnani.ts'
 import { extractWithGemini, isLlmConfigured, translateWithGemini } from './gemini.ts'
 import type { GeminiEnv } from './gemini.ts'
+import { handleRegistry } from './registryRoutes.ts'
+import type { RegistryEnv } from './registry.ts'
+
+export type ServerEnv = GeminiEnv & RegistryEnv
 
 export interface ApiRequest {
   method: string
@@ -46,8 +51,11 @@ function sameOrigin(req: ApiRequest): boolean {
   }
 }
 
-export async function handleApi(req: ApiRequest, env: GeminiEnv): Promise<ApiResponse> {
+export async function handleApi(req: ApiRequest, env: ServerEnv): Promise<ApiResponse> {
   if (!sameOrigin(req)) return json(403, { error: 'forbidden' })
+
+  const registryReply = await handleRegistry(req, env)
+  if (registryReply) return registryReply
 
   if (req.path === '/api/health') {
     if (req.method !== 'GET') return json(405, { error: 'method not allowed' })

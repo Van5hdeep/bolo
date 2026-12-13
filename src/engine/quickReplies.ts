@@ -32,7 +32,13 @@ export function quickReplies(s: EngineState): QuickReply[] {
       return [] // she presses Save, or tells me what to change
     case 'recheck':
     case 'discard':
+    case 'mismatch':
       return yesNo
+    case 'otherAsha':
+      return [
+        { label: t(lang, 'chip.covering', { asha: s.otherAsha?.ashaName ?? '' }), text: rule === 'hi' ? 'उनकी जगह' : 'covering' },
+        { label: t(lang, 'chip.differentWoman'), text: rule === 'hi' ? 'दूसरी महिला' : 'different woman' },
+      ]
     case 'extra':
       return [{ label: t(lang, 'chip.nothingMore'), text: rule === 'hi' ? 'और कुछ नहीं' : 'nothing more' }]
     case 'hb':
@@ -79,6 +85,7 @@ export function changedFields(prev: Visit, next: Visit): string[] {
   check('bp', [prev.bpSystolic, next.bpSystolic], [prev.bpDiastolic, next.bpDiastolic])
   check('pulse', [prev.pulse, next.pulse])
   check('weight', [prev.weightKg, next.weightKg])
+  check('height', [prev.heightCm, next.heightCm])
   check('hb', [prev.hbTested, next.hbTested], [prev.hb, next.hb])
   check('urine', [prev.urineTest, next.urineTest])
   check('fetal', [prev.fetalMovement, next.fetalMovement])

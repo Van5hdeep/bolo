@@ -17,6 +17,9 @@ export function normalizeText(input: string): string {
   let t = normDeva(input.toLowerCase())
   t = t.replace(/[०-९]/g, (c) => String(c.charCodeAt(0) - 0x966))
   t = t.replace(/(\d)\s*-\s*(\d)/g, '$1/$2')
+  // height written as 5'2" or 5’2 or 5' : feet and inches, before the quote marks are dropped
+  t = t.replace(/(?<![\d.])([4-6])\s*['’′]\s*(\d{1,2})\s*(?:"|”|″|'')?/g, '$1 feet $2 inches ')
+  t = t.replace(/(?<![\d.])([4-6])\s*['’′](?![\d])/g, '$1 feet ')
   t = t.replace(/(\d)\.(\d)/g, '$1\u0001$2')
   t = t.replace(/[.!?;:()"'“”‘’।|\-_*]/g, ' ')
   t = t.replace(/\u0001/g, '.')

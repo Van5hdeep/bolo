@@ -39,7 +39,10 @@ if (!key) {
 }
 const MODELS = (process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []).concat(['gemini-3.1-flash-lite', 'gemini-3.8-flash'])
 
-const { en } = await import(pathToFileURL(path.join(root, 'src/data/source.ts')).href)
+const { en: mainEn } = await import(pathToFileURL(path.join(root, 'src/data/source.ts')).href)
+// strings added for the finale (login, sync, inbox, ANM register, emergencies) share the same files
+const { en: extraEn } = await import(pathToFileURL(path.join(root, 'src/data/extraSource.ts')).href)
+const en = { ...mainEn, ...extraEn }
 
 const args = process.argv.slice(2)
 const redo = args.includes('--redo')

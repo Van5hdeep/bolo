@@ -425,3 +425,119 @@ describe('engine purity', () => {
     expect(r.state.visit.gestationMonth).toBe(5)
   })
 })
+
+describe('conversation: an answer about something else', () => {
+  it('keeps height and weight, invents no Hb, says noted and asks Hb again', () => {
+    let r = start('en')
+    r = say(r, 'Geeta Kumari, ward 2, month 5, BP 118 over 72')
+    expect(r.state.asking).toBe('hb')
+    r = say(r, "her height was 5'2 and weight was 98kg")
+    expect(r.state.visit.hb).toBeNull()
+    expect(r.state.visit.hbTested).toBeNull()
+    expect(r.state.visit.referral.needed).toBe(false)
+    expect(r.state.visit.heightCm).toBe(157)
+    expect(r.state.visit.weightKg).toBe(98)
+    expect(r.state.asking).toBe('hb')
+    expect(r.say).toContain('Noted: weight 98 kg, height 157 cm')
+    // a bare number is still taken as the Hb when that is all she says
+    r = say(r, '9.5')
+    expect(r.state.visit.hb).toBe(9.5)
+  })
+})
+
+describe('conversation: a danger sign said while answering something else', () => {
+  it('alerts first, notes it, and goes back to the question', () => {
+    let r = start('en')
+    r = say(r, 'Geeta Kumari, ward 2, month 5, BP 118 over 72')
+    expect(r.state.asking).toBe('hb')
+    r = say(r, 'she is having bleeding since morning')
+    expect(r.state.visit.symptoms).toContain('bleeding')
+    expect(r.state.visit.referral.needed).toBe(true)
+    expect(r.state.asking).toBe('hb')
+    const danger = r.say.indexOf('hospital now')
+    const noted = r.say.indexOf('Noted')
+    expect(danger).toBeGreaterThanOrEqual(0)
+    expect(noted).toBeGreaterThan(danger)
+  })
+
+  it('says what was noted', () => {
+    let r = start('en')
+    r = say(r, 'Geeta Kumari, ward 2, month 5, BP 118 over 72')
+    r = say(r, 'weight 60 kg, TT both doses done')
+    expect(r.say).toContain('Noted: TT')
+    expect(r.say).toContain('weight 60 kg')
+    expect(r.state.asking).toBe('hb')
+  })
+})
+
+describe('conversation: the anything-else question names what is still empty', () => {
+  it('does not ask for weight when weight was given', () => {
+    let r = start('en')
+    r = say(r, 'Geeta Kumari, ward 2, month 8, BP 118 over 72, Hb 10, TT 2, iron finished, weight 60 kg')
+    expect(r.state.asking).toBe('extra')
+    expect(r.say).toContain('Still empty')
+    expect(r.say).not.toContain('Weight')
+    expect(r.say).toContain('Symptoms')
+    expect(r.say).toContain('Planned place of delivery')
+  })
+})
+
+describe('conversation: a woman who belongs to another ASHA', () => {
+  const rekhas: Woman = {
+    id: 'w:sunita-devi:4', name: 'Sunita Devi', ward: 4, age: 24, husbandName: 'Ramesh', mobile: null, lmpDate: null, gravida: null, para: null,
+    previousCaesarean: null, heightCm: 150, visitCount: 1, lastVisitDate: '2026-11-30', ashaId: '1102', ashaName: 'Rekha Yadav', mine: false,
+    lastVisit: { visitDate: '2026-11-30', gestationMonth: 7, ttDoses: '2', heightCm: 150 },
+  }
+
+  it('asks whether she is covering; "covering" keeps the woman and marks a cover visit', () => {
+    let r = start('en', false, [rekhas])
+    r = say(r, 'Sunita Devi ward 4', {}, [rekhas])
+    expect(r.state.asking).toBe('otherAsha')
+    expect(r.say).toContain('Rekha Yadav')
+    r = say(r, 'covering', {}, [rekhas])
+    expect(r.state.visit.coverForAsha).toBe('1102')
+    expect(r.state.visit.beneficiaryId).toBe('w:sunita-devi:4')
+    expect(r.state.asking).toBe('gestationMonth')
+  })
+
+  it('"different woman" registers a new woman without her details', () => {
+    let r = start('en', false, [rekhas])
+    r = say(r, 'Sunita Devi ward 4', {}, [rekhas])
+    r = say(r, 'different woman', {}, [rekhas])
+    expect(r.state.visit.beneficiaryId).not.toBe('w:sunita-devi:4')
+    expect(r.state.visit.beneficiaryId?.startsWith('w:sunita-devi:4:')).toBe(true)
+    expect(r.state.visit.heightCm).toBeNull()
+    expect(r.state.visit.husbandName).toBeNull()
+    expect(r.state.visit.coverForAsha).toBeNull()
+    expect(r.say).toContain('new woman')
+  })
+})
+
+describe('conversation: checked against her last visit before saving', () => {
+  const sunita: Woman = {
+    id: 'w:sunita-devi:4', name: 'Sunita Devi', ward: 4, age: null, husbandName: null, mobile: null, lmpDate: null, gravida: null, para: null,
+    previousCaesarean: null, heightCm: null, visitCount: 1, lastVisitDate: '2026-12-01',
+    lastVisit: { visitDate: '2026-12-01', gestationMonth: 8, ttDoses: '2' },
+  }
+
+  it('says what does not match; "no" clears it and asks again; the right value goes through', () => {
+    let r = start('en', false, [sunita])
+    r = say(r, 'Sunita Devi ward 4, month 2, BP 118 over 72, Hb 10, TT 2, iron finished', {}, [sunita])
+    expect(r.state.asking).toBe('mismatch')
+    expect(r.say).toContain('was 8, now 2')
+    r = say(r, 'no', {}, [sunita])
+    expect(r.state.visit.gestationMonth).toBeNull()
+    expect(r.state.asking).toBe('gestationMonth')
+    r = say(r, 'month 8', {}, [sunita])
+    expect(r.state.asking).toBe('extra')
+  })
+
+  it('"yes" keeps it and does not ask again', () => {
+    let r = start('en', false, [sunita])
+    r = say(r, 'Sunita Devi ward 4, month 2, BP 118 over 72, Hb 10, TT 2, iron finished', {}, [sunita])
+    r = say(r, 'yes', {}, [sunita])
+    expect(r.state.visit.gestationMonth).toBe(2)
+    expect(r.state.visit.mismatchConfirmed).toContain('gestationMonth')
+    expect(r.state.asking).toBe('extra')
+  })
+})

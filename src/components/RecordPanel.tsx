@@ -16,6 +16,7 @@ import { DANGER_SYMPTOMS } from '../domain/dangerRules'
 import { expectedDeliveryDate, missingRequired, weeksOfPregnancy } from '../domain/schema'
 import type { Asking, FieldSource, Lang, Phase, SourceKey, Visit } from '../domain/types'
 import { localeOf } from '../engine/language'
+import { BmiMeter } from './BmiMeter'
 
 type FieldState = 'filled' | 'needed' | 'optional' | 'check' | 'asking'
 
@@ -332,6 +333,10 @@ export function RecordPanel({ visit: v, lang, phase, asking, recheck, stamps, on
             </Field>
             <Field label={t(lang, 'ui.label.weight')} state={optional(v.weightKg != null)} lang={lang} hint={t(lang, 'ui.hintWeight')} source={src('weightKg')} stamp={stamps.weight}>
               {v.weightKg != null ? <Num value={v.weightKg} unit="kg" /> : <Dash />}
+              <BmiMeter weightKg={v.weightKg} heightCm={v.heightCm} gestationMonth={v.gestationMonth} lang={lang} />
+            </Field>
+            <Field label={t(lang, 'ui.label.height')} state={optional(v.heightCm != null)} lang={lang} hint={t(lang, 'ui.hintHeight')} source={src('heightCm')} stamp={stamps.height}>
+              {v.heightCm != null ? <Num value={v.heightCm} unit="cm" /> : <Dash />}
             </Field>
             <Field label={t(lang, 'ui.label.hb')} state={stateOf('hb')} lang={lang} hint={t(lang, 'ui.hintHb')} source={src('hb') ?? src('hbTested')} flag={hbFlag} stamp={stamps.hb}>
               {v.hbTested === false ? (

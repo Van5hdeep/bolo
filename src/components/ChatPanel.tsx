@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { t } from '../data/prompts'
 import type { Lang } from '../domain/types'
 import type { QuickReply } from '../engine/quickReplies'
@@ -12,6 +12,13 @@ export interface Message {
   text: string
   /** HH:MM, local time */
   at: string
+  /** an emergency offer or an emergency card instead of plain text */
+  kind?: 'sos-offer' | 'sos'
+  sosId?: string
+  level?: 'now' | 'today'
+  signs?: string[]
+  /** the offer was answered */
+  used?: boolean
 }
 
 export type Status = 'ready' | 'listening' | 'speaking' | 'thinking'
@@ -35,6 +42,11 @@ interface Props {
   onStop: () => void
   /** she let go almost at once: tell her to hold the button while she speaks */
   onTooShort: () => void
+  /** every required field is filled and the visit is not saved yet */
+  canSave?: boolean
+  onSave?: () => void
+  /** draws card messages (emergencies) */
+  renderCard?: (m: Message) => ReactNode
 }
 
 const STATUS_KEY = {
@@ -79,7 +91,7 @@ export function ChatPanel(p: Props) {
               <span className="msg-who">{m.who === 'app' ? t(lang, 'ui.appName') : t(lang, 'ui.you')}</span>
               <time className="msg-time">{m.at}</time>
             </header>
-            <p className="msg-text">{m.text}</p>
+            {m.kind && p.renderCard ? <div id={m.sosId ? `sos-${m.sosId}` : undefined}>{p.renderCard(m)}</div> : <p className="msg-text">{m.text}</p>}
           </article>
         ))}
         <div ref={endRef} />
@@ -96,6 +108,17 @@ export function ChatPanel(p: Props) {
           <p className="heard" aria-live="polite">
             <span className="heard-label">{t(lang, 'ui.hearing')}</span> {p.interim || '…'}
           </p>
+        )}
+
+        {p.canSave && p.onSave && (
+          <div className="chat-save">
+            <span className="chat-save-note">
+              <span aria-hidden="true">◷</span> {t(lang, 'ui.notSavedYet')}
+            </span>
+            <button type="button" className="btn primary chat-save-btn" onClick={p.onSave}>
+              {t(lang, 'ui.save')}
+            </button>
+          </div>
         )}
 
         {p.quick.length > 0 && !p.busy && (

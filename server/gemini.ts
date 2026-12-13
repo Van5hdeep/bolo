@@ -73,6 +73,7 @@ export const RESPONSE_SCHEMA = {
     bpDiastolic: int,
     pulse: int,
     weightKg: num,
+    heightCm: num,
     hbTested: bool,
     hb: num,
     urineTest: choice(['normal', 'albumin', 'sugar', 'both', 'not_done']),
@@ -103,7 +104,7 @@ Rules, in order of importance:
 3. Names exactly as spoken, in the script she used. Do not translate or transliterate them.
 4. gestationMonth is the month of pregnancy (1 to 9). "seventh month", "सातवां महीना", "saatwa mahina" all mean 7.
 5. Dates as YYYY-MM-DD. Work out relative dates ("next Monday", "after two weeks") from today's date given in the input. If the date is unclear, null.
-6. The input has "expected": the field the app just asked about. A bare answer belongs to it ("nahi" to the haemoglobin question means hbTested false; "2" to the TT question means ttDoses "2"; "have" or "hai" to iron means has_tablets).
+6. The input has "expected": the field the app just asked about. A bare answer belongs to it ("nahi" to the haemoglobin question means hbTested false; "2" to the TT question means ttDoses "2"; "have" or "hai" to iron means has_tablets). Only a BARE answer: if the message talks about anything else (another measurement such as height, weight or BP, a symptom, another medicine), put each value in its own field and leave the expected field empty unless she clearly answered it. Never move a number from another measurement into the expected field.
 7. hbTested is true if she says the blood test was done, false if not done. hb is the value in g/dL.
 8. symptoms: only those she states. Use "none" only if she says she has no complaints. Mild swelling counts as swelling.
 9. language: the language she used for this message (hi en mr bn gu ta te kn ml pa as or). Hindi in English letters is hi. null if the message is too short to tell.
@@ -194,7 +195,7 @@ Rules:
 - Output ONLY the English text, nothing else.
 - Keep every person's name as it sounds; do not translate names.
 - Keep all numbers as ASCII digits (convert १२३, ১২৩, ௧௨௩ and so on). Write blood pressure like "BP 130 by 90".
-- Use these exact words when the meaning is present: "ward", "7th month", "BP", "Hb", "TT both doses" or "TT one dose" or "TT booster", "iron tablets finished" or "iron tablets available" or "iron tablets not given", "weight 58 kg", "swelling", "bleeding", "severe headache", "blurred vision", "convulsions", "fever", "baby moving less", "no complaints", "not done", "yes", "no".
+- Use these exact words when the meaning is present: "ward", "7th month", "BP", "Hb", "TT both doses" or "TT one dose" or "TT booster", "iron tablets finished" or "iron tablets available" or "iron tablets not given", "weight 58 kg", "height 152 cm", "swelling", "bleeding", "severe headache", "blurred vision", "convulsions", "fever", "baby moving less", "no complaints", "not done", "yes", "no".
 - Do not add anything that was not said. If something is unclear, leave it out.`
 
 async function translateOnce(env: GeminiEnv, model: string, text: string): Promise<Result<string>> {

@@ -11,6 +11,7 @@ import {
   ttText,
   urineText,
 } from '../data/prompts'
+import { bmiOf } from '../domain/bmi'
 import { expectedDeliveryDate, weeksOfPregnancy } from '../domain/schema'
 import type { Lang, Visit } from '../domain/types'
 import { localeOf } from '../engine/language'
@@ -22,6 +23,12 @@ export interface Row {
 export interface Group {
   title: string
   rows: Row[]
+}
+
+/** BMI and its band in words, or null. */
+function bmiText(v: Visit, lang: Lang): string | null {
+  const b = bmiOf(v.weightKg, v.heightCm)
+  return b ? `${b.value} (${t(lang, `bmi.${b.band}`)})` : null
 }
 
 export function fmtDay(iso: string, lang: Lang): string {
@@ -55,6 +62,8 @@ export function visitGroups(v: Visit, lang: Lang): Group[] {
       row(t(lang, 'ui.label.bp'), v.bpSystolic != null ? `${v.bpSystolic}/${v.bpDiastolic} mmHg` : null),
       row(t(lang, 'ui.label.pulse'), v.pulse != null ? `${v.pulse}/min` : null),
       row(t(lang, 'ui.label.weight'), v.weightKg != null ? `${v.weightKg} kg` : null),
+      row(t(lang, 'ui.label.height'), v.heightCm != null ? `${v.heightCm} cm` : null),
+      row('BMI', bmiText(v, lang)),
       row(t(lang, 'ui.label.hb'), hb),
       row(t(lang, 'ui.label.urine'), v.urineTest ? urineText(lang, v.urineTest) : null),
       row(t(lang, 'ui.label.fetal'), v.fetalMovement ? fetalText(lang, v.fetalMovement) : null),
