@@ -20,6 +20,9 @@ export const inDemoFrame = () => {
   }
 }
 
+/** Demo only: the simulated tracking card says the ambulance is about this many minutes away. */
+const SIM_ETA_MIN = 12
+
 const minutesSince = (iso: string | undefined) => (iso ? Math.floor((Date.now() - Date.parse(iso)) / 60000) : 0)
 /** In the demo the "ambulance late?" question comes after 1 minute instead of 30, so it can be shown. */
 const lateAfter = () => (inDemoFrame() ? 1 : LATE_AFTER_MIN)
@@ -91,7 +94,8 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead, onClosed }
   useEffect(() => onSosChange(() => setEv(getSos(id))), [id])
   useEffect(() => onSyncChange(() => setNet(getSyncStatus())), [])
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 15000)
+    // the demo's simulated tracking counts down fast, so it needs a quicker look
+    const t = setInterval(() => tick((n) => n + 1), inDemoFrame() ? 5000 : 15000)
     return () => clearInterval(t)
   }, [])
   if (!ev) return null
@@ -186,6 +190,20 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead, onClosed }
                   🚗 {tx(lang, 'sos.otherVehicle')}
                 </button>
               </div>
+            </div>
+          )}
+
+          {inDemoFrame() && ev.steps.called && !ev.steps.arrived && (
+            <div className="sos-sim" role="note">
+              <span className="sos-sim-label">{tx(lang, 'sos.sim.label')}</span>
+              <p>
+                {(() => {
+                  // 12 simulated minutes pass in 1 real minute, so the late question (1 minute in the demo) follows the countdown
+                  const left = Math.max(0, SIM_ETA_MIN - Math.floor((Date.now() - Date.parse(ev.steps.called as string)) / (60000 / SIM_ETA_MIN)))
+                  return left > 0 ? tx(lang, 'sos.sim.assigned', { n: left }) : tx(lang, 'sos.sim.due')
+                })()}
+              </p>
+              <small className="muted">{tx(lang, 'sos.sim.hint')}</small>
             </div>
           )}
 

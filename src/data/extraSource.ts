@@ -215,6 +215,10 @@ export const en = {
   'dash.sentBack': '{n} sent back by the ANM: tap to see',
   'anm.arrived': 'Help arrived in {n} min (national target 20 min, 30 in rural areas)',
   'anm.waiting': 'Waiting {n} min since the call',
+  'sos.sim.label': 'DEMO: simulated',
+  'sos.sim.assigned': 'Ambulance assigned · Driver: (demo) · Arriving in about {n} min',
+  'sos.sim.due': 'Ambulance assigned · Driver: (demo) · Should be arriving now',
+  'sos.sim.hint': 'When 108 shares tracking, this fills in by itself. The demo clock runs fast: 1 minute here is 12.',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -374,4 +378,8 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'dash.sentBack': '{n} ANM ने वापस भेजीं: देखने के लिए दबाइए',
   'anm.arrived': 'मदद {n} मिनट में पहुँची (राष्ट्रीय लक्ष्य 20 मिनट, ग्रामीण इलाकों में 30)',
   'anm.waiting': 'फ़ोन के बाद {n} मिनट से इंतज़ार',
+  'sos.sim.label': 'डेमो: नकली',
+  'sos.sim.assigned': 'एम्बुलेंस तय · ड्राइवर: (डेमो) · लगभग {n} मिनट में पहुँचेगी',
+  'sos.sim.due': 'एम्बुलेंस तय · ड्राइवर: (डेमो) · अब पहुँचनी चाहिए',
+  'sos.sim.hint': 'जब 108 ट्रैकिंग देगा, यह अपने आप भर जाएगा। डेमो की घड़ी तेज़ है: यहाँ 1 मिनट यानी 12।',
 }

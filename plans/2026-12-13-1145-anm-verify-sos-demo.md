@@ -104,7 +104,7 @@ interface Review {
 
 **Check:** with the step 2 flow, the ANM card shows the minutes. Commit: `ANM: time from call to help arriving`.
 
-### 5. Demo-only 108 tracking card (optional, 20 min; first to cut)
+### 5. Demo-only 108 tracking card (optional, 20 min; first to cut) — DONE (shown only inside the demo frame, labelled "DEMO: simulated"; checked: 12 → 7 min → "Should be arriving now", then the late question appears. The demo clock runs fast, 1 real minute = 12 minutes, so the countdown ends when the existing 1-minute demo late-nudge fires; the card says so.)
 - In `SosCard.tsx`, only when `inDemoFrame()` and the `called` step is set: a card with a visible **"DEMO: simulated"** label showing what a 108 tracking SMS would bring: "Ambulance assigned · Driver: (demo) · Arriving in about 12 min", with a countdown. When the countdown passes without Help arrived, the existing late nudge shows. One line under it: "When 108 shares tracking, this fills in by itself."
 - Never shown outside the demo frame; never presented as real data.
 
