@@ -1,4 +1,4 @@
-import { suppressMilder } from './symptomRules'
+import { suppressMilder } from './symptomRules.ts'
 import type {
   Channel,
   Counselling,

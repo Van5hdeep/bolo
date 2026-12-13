@@ -55,3 +55,11 @@ describe('demo seed', () => {
     expect(groups.find((g) => g.name === 'Anita Kumari')).toMatchObject({ active: [], hasRecord: true, ashaId: '1101' })
   })
 })
+
+describe('the seed script loads under plain Node', () => {
+  it('scripts/seed-data.ts imports without a bundler (extensionless imports would break node scripts/seed-demo.ts)', async () => {
+    const { execFileSync } = await import('node:child_process')
+    const out = execFileSync(process.execPath, ['-e', "import('./scripts/seed-data.ts').then((m) => console.log(m.buildSeed().length))"], { cwd: process.cwd(), encoding: 'utf8' })
+    expect(out.trim()).toBe('7')
+  })
+})
