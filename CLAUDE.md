@@ -7,7 +7,7 @@ Voice-first ANC register for ASHA workers (React 19 + TypeScript + Vite, plain C
 Major plans live in `plans/`, one file each, named `YYYY-MM-DD-HHMM-<slug>.md`, with a `Status:` line near the top: `draft`, `approved`, `in progress` or `done`.
 
 When the user says **"execute latest plan"**:
-1. Open the newest file in `plans/` (by the date and time in its name) whose status is `approved`, or `in progress` to resume one that stopped. Never execute a `draft`.
+1. Open the newest file in `plans/` (by the date and time in its name) whose status is `approved`, or `in progress` to resume one that stopped. Never execute a `draft`. If an **older** plan is still `in progress`, stop and ask the user first: it may be running in another conversation in this same folder.
 2. Set its status to `in progress` and follow it step by step, including its ground rules (branch, model, commits, keys).
 3. Tick each step off in the file (`- [x]`) when its check passes; write down anything skipped and why.
 4. Set its status to `done` at the end and report what works and what was skipped.
