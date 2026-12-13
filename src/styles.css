@@ -2777,3 +2777,84 @@ button.check-line {
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+
+/* ANM: rate the ASHA's care on a closed emergency */
+.rate-block {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.rate-block.rated {
+  background: var(--ok-tint);
+  border-color: transparent;
+}
+.rate-block p {
+  margin: 0;
+}
+.rate-title {
+  font-weight: 700;
+}
+.rate-stars {
+  display: flex;
+  gap: 4px;
+}
+.rate-stars button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--marigold);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.rate-stars button.on {
+  background: var(--warn-tint);
+}
+.rate-stars button:focus-visible,
+.rate-block textarea:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.rate-block textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+.rate-quote {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 4px solid var(--ok);
+  background: var(--surface);
+  font-style: italic;
+}
+.rate-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ASHA inbox: a rating from the ANM */
+.rating-note {
+  border-left: 4px solid var(--marigold);
+}
+.rating-stars {
+  margin: 4px 0;
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: var(--marigold);
+}
+
+.rate-mic {
+  display: grid;
+  gap: 4px;
+  max-width: 320px;
+}

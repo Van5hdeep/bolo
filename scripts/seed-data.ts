@@ -82,6 +82,44 @@ const SEEDS: Seed[] = [
 /** About the middle of month `m`, counted back from the visit date. */
 const lmpFor = (visit: Date, m: number) => isoDay(new Date(visit.getFullYear(), visit.getMonth(), visit.getDate() - ((m - 1) * 30 + 15)))
 
+/** Pooja's emergency three days ago: help came in 14 min, she was admitted and it was closed two days ago, so the ANM can rate her ASHA. */
+export const SEED_SOS_ID = 'seed-s-pooja'
+
+function closedCase(now: Date): NewRecord {
+  const at = daysBefore(now, 3)
+  const plus = (min: number) => new Date(at.getTime() + min * 60_000).toISOString()
+  const closedAt = daysBefore(now, 2).toISOString()
+  const ward = 2
+  return {
+    id: SEED_SOS_ID,
+    kind: 'sos',
+    ashaId: '1101',
+    anmId: SEED_ANM,
+    updatedAt: closedAt,
+    // the same fields the phone sends for an emergency (without its device-only ones)
+    data: {
+      id: SEED_SOS_ID,
+      ashaId: '1101',
+      beneficiaryId: womanIdFor('Pooja Kumari', ward),
+      visitId: 'seed-v-pooja',
+      womanName: 'Pooja Kumari',
+      ward,
+      gestationMonth: 7,
+      bp: '118/76',
+      hb: 8.9,
+      signs: ['bleeding'],
+      level: 'now',
+      createdAt: plus(0),
+      steps: { called: plus(2), arrived: plus(16), left: plus(25), reached: plus(60), seen: plus(90) },
+      called: '108',
+      facility: 'district',
+      outcome: 'admitted',
+      closedAt,
+      updatedAt: closedAt,
+    },
+  }
+}
+
 export function buildSeed(now: Date = new Date()): NewRecord[] {
   const out: NewRecord[] = []
   const stamp = now.toISOString()
@@ -123,5 +161,6 @@ export function buildSeed(now: Date = new Date()): NewRecord[] {
       data: { ...visit, id: `seed-v-${s.key}`, savedAt, status: 'submitted', submittedAt: savedAt, ashaId: s.asha, updatedAt: savedAt },
     })
   }
+  out.push(closedCase(now))
   return out
 }

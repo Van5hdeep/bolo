@@ -230,6 +230,17 @@ export const en = {
   'tri.water': 'Water leaking',
   'sos.out.false_alarm': 'False alarm: no emergency',
   'sos.closeBtn': 'Close this emergency',
+  'anm.rate.title': 'Rate the ASHA\'s care',
+  'anm.rate.hint': 'Called her after discharge? Ask: did the ASHA come quickly, stay with you, treat you well?',
+  'anm.rate.comment': 'In your own words (any language)',
+  'anm.rate.save': 'Save rating',
+  'anm.rate.stars': '{n} of 5',
+  'anm.rate.rated': 'Rated {stars}',
+  'anm.rate.error': 'Could not save. Check the register and try again.',
+  'anm.rate.mic': 'Hold to speak',
+  'inbox.rating.title': 'Your ANM rated your care',
+  'dash.rating': 'Your care rating: ★ {avg} from {n} families',
+  'dash.rating.one': 'Your care rating: ★ {avg} from 1 family',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -404,4 +415,15 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'tri.water': 'पानी आ रहा है',
   'sos.out.false_alarm': 'ग़लत अलार्म: आपातकाल नहीं',
   'sos.closeBtn': 'यह आपातकाल बंद करें',
+  'anm.rate.title': 'आशा की सेवा को रेटिंग दें',
+  'anm.rate.hint': 'छुट्टी के बाद उन्हें फ़ोन किया? पूछिए: क्या आशा जल्दी आई, साथ रही, अच्छा व्यवहार किया?',
+  'anm.rate.comment': 'अपने शब्दों में (किसी भी भाषा में)',
+  'anm.rate.save': 'रेटिंग सेव करें',
+  'anm.rate.stars': '5 में से {n}',
+  'anm.rate.rated': 'रेटिंग: {stars}',
+  'anm.rate.error': 'सेव नहीं हो सका। रजिस्टर देखिए और फिर कोशिश कीजिए।',
+  'anm.rate.mic': 'बोलने के लिए दबाए रखें',
+  'inbox.rating.title': 'आपकी ANM ने आपकी सेवा को रेटिंग दी',
+  'dash.rating': 'आपकी सेवा की रेटिंग: ★ {avg}, {n} परिवारों से',
+  'dash.rating.one': 'आपकी सेवा की रेटिंग: ★ {avg}, 1 परिवार से',
 }

@@ -5,6 +5,7 @@
  */
 import type { ComparableVisit, Finding } from '../domain/compare'
 import type { Woman } from '../domain/types'
+import type { Rating } from '../domain/rating'
 import type { VisitCheck } from '../domain/verify'
 import { userById } from '../data/demoUsers'
 
@@ -33,6 +34,8 @@ export interface AnmNote {
   createdAt: string
   reply: { code: ReplyCode; at: string } | null
   readAt: string | null
+  /** set when the ANM rated the ASHA's care after a closed emergency; the note's text is then the ANM's own words */
+  rating?: Rating | null
 }
 
 interface Saved {
@@ -96,7 +99,8 @@ export function listNotes(): AnmNote[] {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-export const unreadCount = (): number => listNotes().filter((n) => !n.readAt || !n.reply).length
+/** A note counts until it is read and answered. A rating has no reply to give, so it counts only until it is read. */
+export const unreadCount = (): number => listNotes().filter((n) => (n.rating ? !n.readAt : !n.readAt || !n.reply)).length
 
 export function markNotesRead(ids: string[]): void {
   const fresh = ids.filter((id) => !state.outRead.includes(id) && !state.notes.find((n) => n.id === id)?.readAt)

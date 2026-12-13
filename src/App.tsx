@@ -21,6 +21,7 @@ import { deleteVisit, listVisits, onVisitsChange, saveVisit, submitVisits } from
 import { refreshPending, syncNow } from './store/sync'
 import { listNotes, mergeRegister, onSharedChange, sharedWomen, visitChecks } from './store/shared'
 import { summariseChecks } from './domain/verify'
+import { ratingSummary } from './domain/rating'
 import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
 import { facilityLabel, outcomeLabel, SosCard, SosCloseConfirm, SosOffer, stepLabel } from './components/SosCard'
@@ -85,6 +86,7 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
   const [checkList, setCheckList] = useState(visitChecks)
   useEffect(() => onSharedChange(() => setCheckList(visitChecks())), [])
   const checkById = useMemo(() => Object.fromEntries(checkList.map((c) => [c.id, c])), [checkList])
+  const ratings = useMemo(() => ratingSummary(notes), [notes])
   const checkSummary = useMemo(() => {
     const d = new Date()
     return summariseChecks(checkList, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
@@ -639,7 +641,7 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
           ))}
         </section>
       )}
-      {screen === 'dashboard' && openEmergencies.length === 0 && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} checks={checkSummary} onOpenInbox={() => setScreen('messages')} />}
+      {screen === 'dashboard' && openEmergencies.length === 0 && <Dashboard stats={stats} lang={uiLang} onOpenSaved={() => setScreen('saved')} checks={checkSummary} onOpenInbox={() => setScreen('messages')} rating={ratings} />}
       {screen === 'visit' && (
         <div className="workspace" data-tab={tab}>
           <ChatPanel

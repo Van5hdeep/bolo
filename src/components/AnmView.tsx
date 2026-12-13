@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
-import { reasonText, symptomText } from '../data/prompts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isRatableCase, starsText } from '../domain/rating'
+import { reasonText, symptomText, t } from '../data/prompts'
+import { createRecognizer, sttSupported } from '../voice/stt'
+import type { Recognizer, SpeechErrorKind } from '../voice/stt'
+import { MicButton } from './MicButton'
 import { tx } from '../data/uiExtra'
 import type { DemoUser } from '../data/demoUsers'
 import { userById } from '../data/demoUsers'
@@ -29,8 +33,126 @@ function signText(lang: Lang, code: string): string {
   }
 }
 
+/** The rating already given for this case, from the messages (the case record itself is re-sent whole by the phone). */
+function ratedOf(records: RegistryRecord[], caseId: string): { stars: number; comment: string | null } | null {
+  for (const m of records) {
+    const g = m.kind === 'message' ? (m.data.rating as { sosId?: string; stars?: number; comment?: string | null } | undefined) : undefined
+    if (g && g.sosId === caseId && typeof g.stars === 'number') return { stars: g.stars, comment: g.comment ?? null }
+  }
+  return null
+}
+
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null)
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
+
+/**
+ * Rate the ASHA's care on a closed emergency, a few days after discharge. Its own component, keyed by the case, so a half-typed
+ * comment survives the list refreshing every few seconds.
+ */
+function RateBlock({ caseId, user, lang, rated, onDone }: { caseId: string; user: DemoUser; lang: Lang; rated: { stars: number; comment: string | null } | null; onDone: () => void }) {
+  const [stars, setStars] = useState(0)
+  const [comment, setComment] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  // speaking her words: the browser's own recogniser (typing, or Windows voice typing, always works too)
+  const rec = useRef<Recognizer | null>(null)
+  const [listening, setListening] = useState(false)
+  const [micNote, setMicNote] = useState<string | null>(null)
+  useEffect(() => () => rec.current?.abort(), [])
+  const micStart = () => {
+    if (rec.current) return
+    setMicNote(null)
+    const r = createRecognizer(lang, {
+      onInterim: () => {},
+      // what she said is added to the box, and she can edit it before saving
+      onResult: (res) => {
+        const said = (res.text ?? '').trim()
+        if (said) setComment((c) => (c.trim() ? `${c.trim()} ${said}` : said))
+      },
+      onError: (kind: SpeechErrorKind) => setMicNote(t(lang, kind === 'permission' || kind === 'no-mic' ? 'ui.permission' : 'ui.speechError')),
+      onEnd: () => {
+        rec.current = null
+        setListening(false)
+      },
+    })
+    if (!r) return
+    rec.current = r
+    setListening(true)
+    r.start()
+  }
+
+  if (rated) {
+    return (
+      <div className="rate-block rated">
+        <p>
+          <b aria-label={tx(lang, 'anm.rate.stars', { n: rated.stars })}>{tx(lang, 'anm.rate.rated', { stars: starsText(rated.stars) })}</b>
+        </p>
+        {rated.comment && <blockquote className="rate-quote">“{rated.comment}”</blockquote>}
+      </div>
+    )
+  }
+
+  const save = async () => {
+    setBusy(true)
+    setError(false)
+    try {
+      const res = await fetch('/api/anm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ anmId: user.id, action: 'rate', sosId: caseId, stars, comment: comment.trim() || undefined, lang }),
+      })
+      // 409: it was rated meanwhile (another screen): reload shows the rated view
+      if (res.ok || res.status === 409) onDone()
+      else setError(true)
+    } catch {
+      setError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="rate-block"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (stars > 0 && !busy) void save()
+      }}
+    >
+      <p className="rate-title">{tx(lang, 'anm.rate.title')}</p>
+      <p className="muted small">{tx(lang, 'anm.rate.hint')}</p>
+      <div className="rate-stars" role="radiogroup" aria-label={tx(lang, 'anm.rate.title')}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={tx(lang, 'anm.rate.stars', { n })} className={n <= stars ? 'on' : ''} onClick={() => setStars(n)}>
+            {n <= stars ? '★' : '☆'}
+          </button>
+        ))}
+      </div>
+      <textarea
+        rows={3}
+        value={comment}
+        maxLength={500}
+        placeholder={tx(lang, 'anm.rate.comment')}
+        aria-label={tx(lang, 'anm.rate.comment')}
+        onChange={(e) => setComment(e.target.value)}
+      />
+      {sttSupported() && (
+        <div className="rate-mic">
+          <MicButton lang={lang} listening={listening} blocked={busy} onStart={micStart} onStop={() => rec.current?.stop()} onTooShort={() => setMicNote(t(lang, 'ui.holdHint'))} />
+          {micNote && <p className="muted small">{micNote}</p>}
+        </div>
+      )}
+      {error && (
+        <p className="rate-error" role="alert">
+          {tx(lang, 'anm.rate.error')}
+        </p>
+      )}
+      <button type="submit" className="btn primary" disabled={stars === 0 || busy}>
+        {tx(lang, 'anm.rate.save')}
+      </button>
+    </form>
+  )
+}
 
 /**
  * The ANM's side: emergencies first, then every visit her ASHAs' phones have sent.
@@ -153,6 +275,16 @@ export function AnmView({ user, lang, onLogout }: { user: DemoUser; lang: Lang; 
                     ✓ {tx(lang, 'sos.outcome', { outcome: outcomeLabel(lang, text(d.outcome) as Outcome) })}
                     {text(d.closedAt) && <span className="muted"> · {tx(lang, 'sos.closedLabel')} {time(text(d.closedAt), lang)}</span>}
                   </p>
+                )}
+                {isRatableCase(d, r.ashaId) && (
+                  <RateBlock
+                    key={r.id}
+                    caseId={r.id}
+                    user={user}
+                    lang={lang}
+                    rated={ratedOf(records, r.id)}
+                    onDone={() => void load()}
+                  />
                 )}
                 {r.ackAt ? (
                   <p className="sos-acked">✓ {tx(lang, 'anm.acked', { time: time(r.ackAt, lang) })}</p>

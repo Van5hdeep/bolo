@@ -5,7 +5,8 @@ import { FIELD_LABEL } from '../data/fieldLabels'
 import { userById } from '../data/demoUsers'
 import type { Lang } from '../domain/types'
 import { listNotes, markNotesRead, onSharedChange, replyToNote, unreadCount } from '../store/shared'
-import type { ReplyCode } from '../store/shared'
+import type { AnmNote, ReplyCode } from '../store/shared'
+import { starsText } from '../domain/rating'
 import { syncNow } from '../store/sync'
 
 const REPLIES: { code: ReplyCode; key: 'inbox.right' | 'inbox.recheck' | 'inbox.different'; icon: string }[] = [
@@ -23,6 +24,29 @@ export function Bell({ lang, onOpen }: { lang: Lang; onOpen: () => void }) {
       <span aria-hidden="true">🔔</span>
       {n > 0 && <span className="bell-count">{n}</span>}
     </button>
+  )
+}
+
+/**
+ * "Your ANM rated your care": stars and the ANM's own words, in quotes. Built from the rating itself and labelled in the ASHA's
+ * language (the note's stored text is only a fallback line). No reply buttons.
+ */
+function RatingCard({ n, lang, when }: { n: AnmNote; lang: Lang; when: (iso: string) => string }) {
+  const rating = n.rating
+  if (!rating) return null
+  return (
+    <article className="note rating-note">
+      <header>
+        <strong>{tx(lang, 'inbox.rating.title')}</strong>
+      </header>
+      <p className="muted">
+        {n.womanName ?? '—'} · {userById(n.fromId)?.name ?? n.fromId} (ANM) · {when(n.createdAt)}
+      </p>
+      <p className="rating-stars" role="img" aria-label={tx(lang, 'anm.rate.stars', { n: rating.stars })}>
+        {starsText(rating.stars)}
+      </p>
+      {rating.comment && <blockquote className="rate-quote">“{rating.comment}”</blockquote>}
+    </article>
   )
 }
 
@@ -51,7 +75,7 @@ export function Inbox({ lang, onBack }: { lang: Lang; onBack: () => void }) {
         </button>
       </header>
       {notes.length === 0 && <p className="saved-empty">{tx(lang, 'inbox.empty')}</p>}
-      {notes.map((n) => (
+      {notes.map((n) => (n.rating ? <RatingCard key={n.id} n={n} lang={lang} when={when} /> : (
         <article key={n.id} className={`note${n.reply ? ' answered' : ''}`}>
           <header>
             <strong>{n.womanName ?? '—'}</strong>
@@ -84,7 +108,7 @@ export function Inbox({ lang, onBack }: { lang: Lang; onBack: () => void }) {
             </div>
           )}
         </article>
-      ))}
+      )))}
     </section>
   )
 }

@@ -32,6 +32,7 @@ confirmed before we rely on it.
 - **ASHA Dashboard** shows only the emergency while one is open; the usual dashboard returns once it is handled. The header and banner no longer get squashed on tall screens.
 - **ANM emergency card** shows "Help arrived in n min" (green within 20, amber to 30, red above) or "Waiting n min since the call".
 - **Demo-only "108 tracking" card**, clearly labelled DEMO: simulated, only inside the demo frame; its clock runs fast.
+- **ANM rates the ASHA after a discharge.** The seed has one closed emergency (Pooja Kumari, admitted, 3 days ago). **ANM: open the closed case → 4 stars → speak one line → Save. ASHA: bell → rating card → dashboard.**
 - **Not done / known:** an ASHA cannot edit a saved visit (so "edit → unverified" is covered by tests only); a phone's Logbook shows the register's latest visit per woman plus visits saved on it; nine languages still say TT; the Vercel preview. Registry and server changed: **restart the dev server** after pulling.
 
 **Supabase is live and checked:** `node scripts/registry-live-check.ts` passes all lines, and a visit saved on the ASHA side appeared on the ANM side in about 1 s with the badge "Register: cloud (Supabase)". Table SQL (with the `service_role` grant) is in `scripts/registry.sql`. **Not done:** the Vercel preview link (stretch). The stage demo runs on localhost.

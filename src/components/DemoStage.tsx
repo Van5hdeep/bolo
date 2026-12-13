@@ -115,7 +115,7 @@ export function DemoStage() {
           {!resetting && <iframe className="demo-screen" title="ASHA phone" src="/" style={{ width: PHONE_W, height: PHONE_H }} allow="microphone; geolocation" />}
         </div>
       </div>
-      {resetting ? <div className="demo-anm" /> : <iframe className="demo-anm" title="ANM register" src="/?view=anm" />}
+      {resetting ? <div className="demo-anm" /> : <iframe className="demo-anm" title="ANM register" src="/?view=anm" allow="microphone" />}
       <button type="button" className="demo-reset" onClick={() => void reset()}>
         {tx('en', 'demo.reset')}
       </button>

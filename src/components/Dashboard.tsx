@@ -1,6 +1,7 @@
 import { reasonText, riskText, t } from '../data/prompts'
 import { tx } from '../data/uiExtra'
 import type { CheckSummary } from '../domain/verify'
+import type { RatingSummary } from '../domain/rating'
 import { NOW_CODES, TODAY_CODES } from '../domain/emergency'
 import type { Stats } from '../domain/stats'
 import type { Lang } from '../domain/types'
@@ -14,6 +15,20 @@ interface Props {
   checks?: CheckSummary
   /** the notes (a sent-back visit's note arrives there) */
   onOpenInbox?: () => void
+  /** how the ANM rated her care after closed emergencies */
+  rating?: RatingSummary
+}
+
+/** "Your care rating: ★ 4.5 from 3 families", and the newest comment in quotes. Nothing until she has a rating. */
+function RatingLine({ rating, lang }: { rating?: RatingSummary; lang: Lang }) {
+  if (!rating || rating.count === 0 || rating.average === null) return null
+  const avg = rating.average.toFixed(1)
+  return (
+    <div className="check-lines rating-lines">
+      <p className="check-line">{rating.count === 1 ? tx(lang, 'dash.rating.one', { avg }) : tx(lang, 'dash.rating', { avg, n: rating.count })}</p>
+      {rating.latest?.comment && <blockquote className="rate-quote">“{rating.latest.comment}”</blockquote>}
+    </div>
+  )
 }
 
 /** "This month: n visits · v verified by ANM", and a line for any sent back. Shown even before she has saved a visit on this phone. */
@@ -44,7 +59,7 @@ function Tile({ label, value, sub, tone }: { label: string; value: string | numb
 const isReason = (code: string) => [...NOW_CODES, ...TODAY_CODES].some((c) => c === code)
 const reasonOrRisk = (lang: Lang, code: string) => (isReason(code) ? reasonText(lang, code) : riskText(lang, code))
 
-export function Dashboard({ stats, lang, onOpenSaved, checks, onOpenInbox }: Props) {
+export function Dashboard({ stats, lang, onOpenSaved, checks, onOpenInbox, rating }: Props) {
   const { thisMonth: m } = stats
   const pct = stats.submissionRate == null ? 0 : Math.round(stats.submissionRate * 100)
   const maxDay = Math.max(1, ...stats.last7.map((d) => d.count))
@@ -55,6 +70,7 @@ export function Dashboard({ stats, lang, onOpenSaved, checks, onOpenInbox }: Pro
       <section className="dashboard" aria-label={t(lang, 'ui.dash.title')}>
         <h1 className="saved-title">{t(lang, 'ui.dash.title')}</h1>
         <CheckLines checks={checks} lang={lang} onOpenInbox={onOpenInbox} />
+        <RatingLine rating={rating} lang={lang} />
         <p className="saved-empty">{t(lang, 'ui.dash.empty')}</p>
       </section>
     )
@@ -70,6 +86,7 @@ export function Dashboard({ stats, lang, onOpenSaved, checks, onOpenInbox }: Pro
       </header>
 
       <CheckLines checks={checks} lang={lang} onOpenInbox={onOpenInbox} />
+      <RatingLine rating={rating} lang={lang} />
 
       <h2 className="section-title">{t(lang, 'ui.dash.month')}</h2>
       <div className="tiles">

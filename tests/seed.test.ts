@@ -15,11 +15,12 @@ describe('demo seed', () => {
     expect(seedWomanId('Anita Kumari', 5)).toBe(womanIdFor('Anita Kumari', 5))
   })
 
-  it('has four women, three visits, no emergencies and no notes', () => {
+  it('has four women, three visits, one CLOSED emergency (to rate) and no notes', () => {
     const recs = buildSeed(NOW)
     expect(recs.filter((r) => r.kind === 'woman')).toHaveLength(4)
     expect(recs.filter((r) => r.kind === 'visit')).toHaveLength(3)
-    expect(recs.some((r) => r.kind === 'sos' || r.kind === 'message')).toBe(false)
+    expect(recs.filter((r) => r.kind === 'sos')).toHaveLength(1)
+    expect(recs.some((r) => r.kind === 'message')).toBe(false)
     expect(new Set(recs.map((r) => r.id)).size).toBe(recs.length)
   })
 
@@ -60,6 +61,27 @@ describe('the seed script loads under plain Node', () => {
   it('scripts/seed-data.ts imports without a bundler (extensionless imports would break node scripts/seed-demo.ts)', async () => {
     const { execFileSync } = await import('node:child_process')
     const out = execFileSync(process.execPath, ['-e', "import('./scripts/seed-data.ts').then((m) => console.log(m.buildSeed().length))"], { cwd: process.cwd(), encoding: 'utf8' })
-    expect(out.trim()).toBe('7')
+    expect(out.trim()).toBe('8')
+  })
+})
+
+describe('the seeded closed emergency is ready to rate', () => {
+  const sos = () => buildSeed(NOW).find((r) => r.kind === 'sos') as ReturnType<typeof buildSeed>[number]
+  it('belongs to a demo ASHA and is closed as admitted, not open', () => {
+    expect(sos()).toMatchObject({ ashaId: '1101', anmId: '2001' })
+    expect(sos().data).toMatchObject({ outcome: 'admitted', beneficiaryId: seedWomanId('Pooja Kumari', 2), womanName: 'Pooja Kumari', called: '108' })
+    expect(typeof sos().data.closedAt).toBe('string')
+  })
+  it('has no device-only fields, and updatedAt equals closedAt', () => {
+    for (const k of ['syncState', 'ackAt', 'ackBy']) expect(sos().data).not.toHaveProperty(k)
+    expect(sos().updatedAt).toBe(sos().data.closedAt)
+  })
+  it('help arrived 14 minutes after the call, so the ANM card shows it green', () => {
+    const steps = sos().data.steps as Record<string, string>
+    expect(Math.round((Date.parse(steps.arrived) - Date.parse(steps.called)) / 60000)).toBe(14)
+  })
+  it('can be rated through the same rules the server uses', async () => {
+    const { isRatableCase } = await import('../src/domain/rating')
+    expect(isRatableCase(sos().data as { closedAt: string; outcome: string }, sos().ashaId)).toBe(true)
   })
 })
