@@ -1,16 +1,16 @@
-# Plan: ANM verifies visits, SOS demo on the phone, voice status updates
+# Plan: ANM verifies visits, SOS status on screen and by voice
 
 Status: approved
-Approved by the user: 13 Dec 2026, 11:45, at the finale
+Approved by the user: 13 Dec 2026, 11:45, at the finale (revised 11:55: no demo phone call; the user is solo)
 Branch: `finals-day` (the user merges it to `main` themselves)
-Time box: about 1 h 30 min of build. **Cut order if short:** step 5 first, then step 4. Steps 2 and 3 matter most.
+Time box: about 1 h 15 min of build. **Cut order if short:** step 5 first, then step 4. Steps 2 and 3 matter most.
 
 ## Ground rules (same as the 11:00 plan)
 
 - **Run this only after `plans/2026-12-13-1100-finals-build.md` is `done`.** If it's still `in progress`, finish that one first; it's the one blocking the demo.
 - Sonnet builds; the Opus advisor is on. Call it before step 3 and before you report done.
 - Work in `C:\Vanshdeep\pers\bolo\bolo` on `finals-day`. Never switch branches, merge, or push to `main`. Commit after each step that passes its check; push `finals-day` at the end.
-- Keys and phone numbers are typed by the user, never pasted into chat, never committed.
+- Keys are typed by the user, never pasted into chat, never committed.
 - **No Gemini.** New strings get `en` and `hi` in `src/data/extraSource.ts` and `mr` in `src/data/translations/mr.json`, written by hand.
 - Tick steps off here; set `Status:` to `in progress` now and `done` at the end. If a check fails and can't be fixed in 15 minutes, note it under the step, skip it, go on.
 - Don't change the Supabase table. Everything below fits the existing `records` columns.
@@ -19,7 +19,7 @@ Time box: about 1 h 30 min of build. **Cut order if short:** step 5 first, then 
 
 - **ANM verification is a check after the fact, not a gate.** In the field the ANM checks ASHA work against her registers around the 26th–30th of each month before the incentive claim goes to the block. So visits keep reaching the ANM the moment they sync (danger signs are never held back); the ANM then marks each one **Verified** or **Sent back** with a note. The ASHA sees her verified count, which is what her claim depends on.
 - **The app can't see the ambulance:** 108 has no public API. It tracks what the ASHA reports, with times, and makes reporting easy (voice). A clearly labelled demo card shows where a 108 tracking SMS would plug in (Tamil Nadu is piloting one with the driver's number, a live link and an arrival time).
-- **The phone is used only for the call.** The laptop shows a QR code; the phone's camera opens the dialler with a friend's demo number. Never 102, 108 or 112.
+- **No phone call in the demo.** The user is solo, so nobody would answer. The emergency is shown entirely on screen: the ASHA's card and the ANM's card moving through the steps, with times. A real call integration is for a production build, not this demo. Never dial 102, 108 or 112.
 
 ---
 
@@ -36,12 +36,11 @@ Time box: about 1 h 30 min of build. **Cut order if short:** step 5 first, then 
 
 **Check:** with the server stopped or the key wrong, the ANM page shows the first message; after one good load then a failure, the second one with a time. Commit: `ANM view: say when the register has never loaded`.
 
-### 2. SOS on stage: QR call, voice status, plain step names (35 min)
+### 2. SOS on stage: status on screen, by voice, plain step names (25 min)
 
-**a. Demo call number on the laptop, QR on the card**
-- On the demo page (`src/components/DemoStage.tsx`), a small field "Demo call number (a friend's phone)" saved in localStorage key `bolo.demo.callNumber`. Not in `.env`, not in the bundle, never committed.
-- In `src/components/SosCard.tsx`, when `inDemoFrame()` and the ASHA taps 108 / 102 / 112 / call again: instead of only the text note, show a QR code encoding `tel:<demo number>` with the line "Scan with your phone to make the demo call (to {number}, not {108})". If no number is set: "Set a demo number on the demo page." Outside the demo frame the buttons stay plain `tel:` links (unchanged).
-- QR: add the small dependency `qrcode-generator` and import it dynamically inside the card, so it isn't in the main bundle. Render as SVG or a data-URL image at least 200 px, black on white, with a quiet zone.
+**a. Call buttons in the demo frame: no call, just the status**
+- Today, in the demo frame, tapping 108 / 102 / 112 shows `sos.demoCall`: "call {number} from your phone now (demo number…)". There is no phone and no one to call, so change that text (`en`, `hi`, `mr`) to: "Demo: no real call is made. The status below is what the ASHA reports." Keep the rest of `call()` in `src/components/SosCard.tsx` as is: it still marks "Help called" with the number and the time.
+- Outside the demo frame the buttons stay plain `tel:` links (unchanged). No QR code, no demo phone number, no new dependency.
 
 **b. Plain step names** (labels only; keep the step keys `called / arrived / left / reached / seen` and the data unchanged). In `src/data/extraSource.ts` (`en`, `hi`) and `mr.json`:
 - called → "Help called, on the way"
@@ -62,7 +61,7 @@ Time box: about 1 h 30 min of build. **Cut order if short:** step 5 first, then 
 - In `src/App.tsx`, where heard text is handled (near the `SOS_WORDS` check, about line 300): if an emergency is open for the current woman (or exactly one is open) and `sosStepFromSpeech` matches, call `updateSos` / `markSosStep` with that step (or outcome), add the usual status line to the chat, and **don't** send the text to the visit engine. Otherwise behave as now.
 - Tests: `tests/sosVoice.test.ts` covering each step in en / hi / mr, a facility, an outcome, and two non-matches (e.g. "BP 140 by 90", "aaj aayi thi").
 
-**Check:** `npm test` and `npm run build` pass. In the browser at `/?view=demo`: set a demo number, raise an SOS (say "emergency, she is bleeding"), tap 108 → the QR shows; type "ambulance aa gayi" → the card marks Help arrived with the time, the chat shows the line, the ANM card updates within about 10 s; type "PHC pahunch gaye" → Reached hospital, facility PHC. Commit: `SOS demo: QR call, voice status updates, plain step names`.
+**Check:** `npm test` and `npm run build` pass. In the browser at `/?view=demo`: raise an SOS (say or type "emergency, she is bleeding"), tap 108 → the new demo note shows and "Help called, on the way (108)" is marked with the time; type "ambulance aa gayi" → the card marks Help arrived with the time, the chat shows the line, the ANM card updates within about 10 s; type "PHC pahunch gaye" → Reached hospital, facility PHC. Commit: `SOS: voice status updates, plain step names, demo note without a call`.
 
 ### 3. ANM verifies visits; the ASHA sees her verified count (45 min)
 
@@ -118,6 +117,6 @@ interface Review {
 - [ ] Call the advisor, then tell the user in a few lines what works, what was skipped, and the stage steps below.
 
 ## Stage steps for the SOS (for the user)
-1. Before the demo: on `/?view=demo`, type your friend's number in "Demo call number". Tell the friend to expect a call.
-2. On stage: say "emergency, she is bleeding" → Start → tap 108 → scan the QR with your phone → the dialler opens with your friend's number → call and read the "what to say" script.
-3. Say "ambulance aa gayi", then "PHC pahunch gaye", then "bharti ho gayi" → each step lands on the ASHA card and the ANM card with times, and the ANM card shows the arrival minutes.
+1. Say "emergency, she is bleeding" → Start → tap 108. The card marks "Help called, on the way" and shows the "what to say on the call" script; read it aloud to show what the ASHA would tell 108. No call is made.
+2. Say "ambulance aa gayi", then "PHC pahunch gaye", then "bharti ho gayi". Each step lands on the ASHA card and the ANM card with times, and the ANM card shows the arrival minutes.
+3. On the "next" slide: a real 108 / telephony connection is for the production build.
