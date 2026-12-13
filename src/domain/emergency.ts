@@ -76,8 +76,9 @@ export type SosStep = 'called' | 'arrived' | 'left' | 'reached' | 'seen'
 export const SOS_STEPS: SosStep[] = ['called', 'arrived', 'left', 'reached', 'seen']
 export type Facility = 'phc' | 'chc' | 'fru' | 'district' | 'private'
 export const FACILITIES: Facility[] = ['phc', 'chc', 'fru', 'district', 'private']
-export type Outcome = 'admitted' | 'referred_higher' | 'sent_home' | 'delivered'
-export const OUTCOMES: Outcome[] = ['admitted', 'referred_higher', 'sent_home', 'delivered']
+/** How an emergency ended. "false_alarm" is for one raised by mistake, so it can always be closed. */
+export type Outcome = 'admitted' | 'referred_higher' | 'sent_home' | 'delivered' | 'false_alarm'
+export const OUTCOMES: Outcome[] = ['admitted', 'referred_higher', 'sent_home', 'delivered', 'false_alarm']
 
 /** Whole minutes from one ISO time to another, never below 0; null if either is missing or not a time. */
 export function minutesBetween(from: string | null | undefined, to: string | null | undefined): number | null {

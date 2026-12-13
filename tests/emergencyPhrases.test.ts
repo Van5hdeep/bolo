@@ -356,3 +356,19 @@ describe('labour pains versus a headache that started', () => {
   })
   it('dard shuru ho gaye is', () => expect(syms('dard shuru ho gaye')).toEqual(['preterm_labour']))
 })
+
+import { OUTCOMES } from '../src/domain/emergency'
+import { tx } from '../src/data/uiExtra'
+
+describe('every way an emergency can end has its words, in every language', () => {
+  it('a label for each outcome in English, Hindi and Marathi, never the key itself', () => {
+    for (const o of OUTCOMES) {
+      for (const lang of ['en', 'hi', 'mr'] as const) {
+        const text = tx(lang, `sos.out.${o}` as never)
+        expect(text, `${lang} ${o}`).toBeTruthy()
+        expect(text).not.toContain('sos.out')
+      }
+      expect(tx('mr', `sos.out.${o}` as never), `mr differs from en for ${o}`).not.toBe(tx('en', `sos.out.${o}` as never))
+    }
+  })
+})

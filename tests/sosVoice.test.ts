@@ -103,3 +103,9 @@ describe('sosStepFromSpeech: everything else is left for the visit', () => {
     expect(step(t)).toBeNull()
   })
 })
+
+describe('sosStepFromSpeech: raised by mistake', () => {
+  it.each(['false alarm', 'it was raised by mistake', 'galti se ho gaya', 'not an emergency', 'गलती से', 'चुकीचा अलार्म'])('%s', (t) => {
+    expect(step(t)).toEqual({ outcome: 'false_alarm' })
+  })
+})

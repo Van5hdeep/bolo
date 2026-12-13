@@ -228,6 +228,8 @@ export const en = {
   'tri.breath': 'Breathing trouble',
   'tri.baby': 'Baby not moving',
   'tri.water': 'Water leaking',
+  'sos.out.false_alarm': 'False alarm: no emergency',
+  'sos.closeBtn': 'Close this emergency',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -400,4 +402,6 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'tri.breath': 'साँस की तकलीफ़',
   'tri.baby': 'बच्चा नहीं हिल रहा',
   'tri.water': 'पानी आ रहा है',
+  'sos.out.false_alarm': 'ग़लत अलार्म: आपातकाल नहीं',
+  'sos.closeBtn': 'यह आपातकाल बंद करें',
 }

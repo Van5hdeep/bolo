@@ -32,6 +32,7 @@ const OUTCOMES: Array<[Outcome, RegExp]> = [
     /(?:^| )(?:delivered|(?:prasav|pasav|prasavam|baby|bachcha|bacha|delivery) (?:ho ?gay[aeiu]|ho ?gai|hua|hui))(?: |$)|प्रसव ?(?:हो ?गया|हो ?गई|झाले|झाली)|बच्चा हो गया|बाळ झाले|डिलिव्हरी झाली/,
   ],
   ['referred_higher', /(?:^| )(?:bade hospital|badi hospital|refer(?:red)? (?:to )?(?:higher|bigger|district)|bigger hospital)(?: |$)|बड़े अस्पताल|मोठ्या रुग्णालय/],
+  ['false_alarm', /(?:^| )(?:false alarm|by mistake|galti se|galat alarm|not an emergency|emergency nahi thi)(?: |$)|गलती से|गलत अलार्म|चुकून|चुकीचा अलार्म/],
   ['sent_home', /(?:^| )(?:ghar bhej|sent home|treated and sent home|discharged|discharge|released|release|chhutti|chutti|chhod diya)(?: |$)|घर भेज|घरी पाठ|डिस्चार्ज|छुट्टी|छोड़ दिया|घरी सोडले/],
 ]
 

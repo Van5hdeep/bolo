@@ -67,6 +67,7 @@ const OUT_KEY: Record<Outcome, ExtraKey> = {
   referred_higher: 'sos.out.referred_higher',
   sent_home: 'sos.out.sent_home',
   delivered: 'sos.out.delivered',
+  false_alarm: 'sos.out.false_alarm',
 }
 export const stepLabel = (lang: Lang, s: SosStep) => tx(lang, STEP_KEY[s])
 export const facilityLabel = (lang: Lang, f: Facility) => tx(lang, FAC_KEY[f])
@@ -91,6 +92,8 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead, onClosed }
   const [net, setNet] = useState(getSyncStatus)
   const [, tick] = useState(0)
   const [demoNumber, setDemoNumber] = useState<string | null>(null)
+  // she can close an emergency at any time (it may never have had a step, or have been raised by mistake)
+  const [closing, setClosing] = useState(false)
   useEffect(() => onSosChange(() => setEv(getSos(id))), [id])
   useEffect(() => onSyncChange(() => setNet(getSyncStatus())), [])
   useEffect(() => {
@@ -255,7 +258,7 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead, onClosed }
         </div>
       )}
 
-      {!ev.closedAt && ev.steps.seen && (
+      {!ev.closedAt && (ev.steps.seen || closing) && (
         <div className="sos-next">
           <p className="sos-label">{tx(lang, 'sos.outcomeTitle')}</p>
           <div className="sos-row">
@@ -264,8 +267,18 @@ export function SosCard({ id, lang, village, ashaName, onSay, onRead, onClosed }
                 {outcomeLabel(lang, o)}
               </button>
             ))}
+            {closing && !ev.steps.seen && (
+              <button type="button" className="btn quiet" onClick={() => setClosing(false)}>
+                {tx(lang, 'sos.closeNo')}
+              </button>
+            )}
           </div>
         </div>
+      )}
+      {!ev.closedAt && !ev.steps.seen && !closing && (
+        <button type="button" className="btn quiet sos-close-btn" onClick={() => setClosing(true)}>
+          {tx(lang, 'sos.closeBtn')}
+        </button>
       )}
 
       {ev.closedAt && ev.outcome && <p className="sos-closed">✓ {tx(lang, 'sos.closed', { outcome: outcomeLabel(lang, ev.outcome) })}</p>}

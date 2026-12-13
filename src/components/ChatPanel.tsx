@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Outcome } from '../domain/emergency'
 import type { FormEvent, ReactNode } from 'react'
 import { t } from '../data/prompts'
 import type { Lang } from '../domain/types'
@@ -17,7 +18,7 @@ export interface Message {
   sosId?: string
   /** sos-close: the emergency to close, and how it ended if that was said */
   closeSosId?: string
-  outcome?: 'admitted' | 'referred_higher' | 'sent_home' | 'delivered' | null
+  outcome?: Outcome | null
   level?: 'now' | 'today'
   signs?: string[]
   /** the offer was answered */
