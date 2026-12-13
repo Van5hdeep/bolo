@@ -26,6 +26,14 @@ confirmed before we rely on it.
 - **Offline:** checked on the laptop-file register: "1 waiting" with the network switch off, then "All sent" and it appears on the ANM side. With an unreachable register, `/api/sync` and `/api/registry` answer 503, the phone keeps the visit pending, and the ANM view keeps its last list with a note.
 - The file register now re-reads `.data/registry.json` when another process (the seed script) changes it.
 
+**13 Dec, afternoon** (plan `plans/2026-12-13-1145-anm-verify-sos-demo.md`):
+- **ANM verifies visits.** The ANM marks each visit Verified or Sent back (with a note that reaches the ASHA's bell), or presses "Verify all clean visits". It is a check after the fact, never a gate: visits still reach the ANM at once. The ASHA's Dashboard shows "This month: n visits · v verified by ANM" and a "sent back: tap to see" line, and the Saved list and Logbook show the tick or the note. A change to the ASHA's copy of a visit drops its tick by itself (tested; there is no edit screen, so not demoable). No table change: it uses the existing `review` column.
+- **SOS on stage, no phone call.** The demo frame never dials; the call buttons show "Demo: no real call is made". Plain step names (Help called, on the way / Help arrived / Left for hospital / Reached hospital / Seen by doctor). The ASHA can report steps by voice or text ("ambulance aa gayi", "PHC pahunch gaye", "bharti ho gayi"; English, Hindi, Marathi), and they land on her card and the ANM's. Saying the emergency is over ("contained", "discharged") asks **"Close the emergency?"** with one tap, then the visit resumes with its pending question. **Voice never closes an emergency without that tap.**
+- **ASHA Dashboard** shows only the emergency while one is open; the usual dashboard returns once it is handled. The header and banner no longer get squashed on tall screens.
+- **ANM emergency card** shows "Help arrived in n min" (green within 20, amber to 30, red above) or "Waiting n min since the call".
+- **Demo-only "108 tracking" card**, clearly labelled DEMO: simulated, only inside the demo frame; its clock runs fast.
+- **Not done / known:** an ASHA cannot edit a saved visit (so "edit → unverified" is covered by tests only); a phone's Logbook shows the register's latest visit per woman plus visits saved on it; nine languages still say TT; the Vercel preview. Registry and server changed: **restart the dev server** after pulling.
+
 **Supabase is live and checked:** `node scripts/registry-live-check.ts` passes all lines, and a visit saved on the ASHA side appeared on the ANM side in about 1 s with the badge "Register: cloud (Supabase)". Table SQL (with the `service_role` grant) is in `scripts/registry.sql`. **Not done:** the Vercel preview link (stretch). The stage demo runs on localhost.
 
 **At the venue (5 h):**

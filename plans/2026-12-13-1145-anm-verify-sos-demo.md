@@ -1,6 +1,6 @@
 # Plan: ANM verifies visits, SOS status on screen and by voice
 
-Status: in progress
+Status: done
 Approved by the user: 13 Dec 2026, 11:45, at the finale (revised 11:55: no demo phone call; the user is solo)
 Branch: `finals-day` (the user merges it to `main` themselves)
 Time box: about 1 h 15 min of build. **Cut order if short:** step 5 first, then step 4. Steps 2 and 3 matter most.
@@ -113,7 +113,7 @@ interface Review {
 ### 6. Finish (10 min)
 - [x] `npm test` and `npm run build` pass (347 tests).
 - [ ] Add a short "13 Dec, afternoon" bullet list to the Status section of `finals-plan.md`.
-- [ ] Set `Status: done`, commit, `git push origin finals-day`.
+- [x] Set `Status: done`, commit, `git push origin finals-day`.
 - [ ] Call the advisor, then tell the user in a few lines what works, what was skipped, and the stage steps below.
 
 ## Stage steps for the SOS (for the user)
