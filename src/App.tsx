@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
 import type { Message, Status } from './components/ChatPanel'
 import { Dashboard } from './components/Dashboard'
+import { Logbook } from './components/Logbook'
 import { RecordPanel } from './components/RecordPanel'
 import { SavedVisits } from './components/SavedVisits'
 import { TopBar } from './components/TopBar'
@@ -18,7 +19,7 @@ import { changedFields, quickReplies } from './engine/quickReplies'
 import { rememberLanguage, savedLanguage } from './store/language'
 import { deleteVisit, listVisits, onVisitsChange, saveVisit, submitVisits } from './store/visits'
 import { refreshPending, syncNow } from './store/sync'
-import { mergeRegister, onSharedChange, sharedWomen } from './store/shared'
+import { listNotes, mergeRegister, onSharedChange, sharedWomen } from './store/shared'
 import { SyncBadge } from './components/SyncBadge'
 import { Bell, Inbox } from './components/Inbox'
 import { SosCard, SosOffer, stepLabel } from './components/SosCard'
@@ -67,6 +68,8 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
   const [shared, setShared] = useState(sharedWomen)
   useEffect(() => onSharedChange(() => setShared(sharedWomen())), [])
   const register = useMemo<Woman[]>(() => (user ? mergeRegister(buildRegister(saved), shared, user.id) : buildRegister(saved)), [saved, shared, user])
+  const [notes, setNotes] = useState(listNotes)
+  useEffect(() => onSharedChange(() => setNotes(listNotes())), [])
   const registerRef = useRef(register)
   registerRef.current = register
   const stats = useMemo(() => computeStats(saved), [saved])
@@ -387,6 +390,19 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
     setReplyLanguage(auto ? engineRef.current.lang : uiRef.current, auto)
   }
 
+  /** Logbook: start a visit with this woman already chosen (the same path as saying her name). */
+  const newVisitFor = async (w: Woman) => {
+    newVisit()
+    const cur = engineRef.current
+    const said = w.ward != null ? `${w.name} ward ${w.ward}` : w.name
+    push('her', said, cur.lang)
+    // the basic reading is enough for a name, so this never waits for the AI helper
+    const extracted = await extract(said, extractContext(cur), { llm: false, formLang: uiRef.current })
+    const r = step(cur, { type: 'UTTERANCE', text: said, channel: 'typed', extracted }, registerRef.current)
+    commit(r)
+    reply(r.say, r.state.lang)
+  }
+
   const changeWoman = () => {
     recRef.current?.abort()
     speaker.cancel()
@@ -493,12 +509,18 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
           {t(uiLang, 'ui.navSaved')}
           <span className="count">{saved.length}</span>
         </button>
+        <button role="tab" aria-selected={screen === 'logbook'} className={screen === 'logbook' ? 'on' : ''} onClick={() => setScreen('logbook')}>
+          {tx(uiLang, 'log.tab')}
+        </button>
         <button role="tab" aria-selected={screen === 'dashboard'} className={screen === 'dashboard' ? 'on' : ''} onClick={() => setScreen('dashboard')}>
           {t(uiLang, 'ui.navDashboard')}
         </button>
       </div>
 
       {screen === 'saved' && <SavedVisits visits={saved} lang={uiLang} onBack={() => setScreen('visit')} onSubmit={submitToAnm} onDelete={removeVisit} />}
+      {screen === 'logbook' && (
+        <Logbook lang={uiLang} me={user?.id ?? null} register={register} visits={saved} sos={sosList} notes={notes} shared={shared} onNewVisit={(w) => void newVisitFor(w)} />
+      )}
       {screen === 'messages' && <Inbox lang={uiLang} onBack={() => setScreen('visit')} />}
       {screen === 'dashboard' && (
         <section className="sos-dash" aria-label={tx(uiLang, 'sos.dash.title')}>

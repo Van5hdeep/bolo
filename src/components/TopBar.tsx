@@ -5,7 +5,7 @@ import type { Lang } from '../domain/types'
 import { LanguageMenu } from './LanguageMenu'
 import { Logo } from './Logo'
 
-export type Screen = 'visit' | 'saved' | 'dashboard' | 'messages'
+export type Screen = 'visit' | 'saved' | 'dashboard' | 'messages' | 'logbook'
 
 interface Props {
   lang: Lang
@@ -39,6 +39,7 @@ export function TopBar({ lang, auto, onLang, onAuto, screen, onScreen, onNewVisi
       <nav className="nav" aria-label="Main">
         {item('visit', t(lang, 'ui.navVisit'))}
         {item('saved', t(lang, 'ui.navSaved'), savedCount)}
+        {item('logbook', tx(lang, 'log.tab'))}
         {item('dashboard', t(lang, 'ui.navDashboard'))}
       </nav>
 

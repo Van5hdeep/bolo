@@ -49,6 +49,8 @@ export interface Woman {
   para: number | null
   previousCaesarean: boolean | null
   heightCm: number | null
+  /** 12-digit RCH ID, optional */
+  rchId?: string | null
   visitCount: number
   lastVisitDate: string | null
   /** her ASHA (assigned by the ANM register); null when not known yet */
@@ -128,6 +130,8 @@ export interface Visit {
   weightKg: number | null
   /** height in cm, for BMI; carried over from her earlier visits */
   heightCm: number | null
+  /** 12-digit RCH ID, optional; carried over from her earlier visits */
+  rchId?: string | null
   hbTested: boolean | null
   hb: number | null
   urineTest: UrineTest | null
