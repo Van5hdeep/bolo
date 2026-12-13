@@ -98,7 +98,7 @@ interface Review {
 
 **Check:** `npm test` and `npm run build` pass. In the browser at `/?view=demo` after `node scripts/seed-demo.ts` + Reset demo: the ANM presses Verify all clean visits → the seeded visits show ✓; within about 10 s the ASHA dashboard shows "· N verified by ANM" and the Logbook shows the ticks. The ANM sends one back with a note → the ASHA's bell shows it and the visit shows "Sent back". The ASHA edits and saves that visit again → the ANM sees it unverified. Commit: `ANM verifies visits; ASHA sees verified and sent-back visits`.
 
-### 4. Arrival time on the ANM's emergency card (10 min)
+### 4. Arrival time on the ANM's emergency card (10 min) — DONE (checked: "Waiting 0 min since the call", then "Help arrived in 0 min (national target …)" in green; thresholds tested)
 - In the ANM SOS card (`src/components/AnmView.tsx`): when `steps.called` and `steps.arrived` both exist, show "Help arrived in {n} min (national target 20 min, 30 in rural areas)", green within 20, amber 21–30, red above 30. While waiting: "Waiting {n} min since the call".
 - Pure helper `minutesBetween` with a test.
 

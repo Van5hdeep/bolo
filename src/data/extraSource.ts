@@ -213,6 +213,8 @@ export const en = {
   'chk.sentBack': 'Sent back by ANM: {note}',
   'dash.checked': 'This month: {n} visits · {v} verified by ANM',
   'dash.sentBack': '{n} sent back by the ANM: tap to see',
+  'anm.arrived': 'Help arrived in {n} min (national target 20 min, 30 in rural areas)',
+  'anm.waiting': 'Waiting {n} min since the call',
 } as const
 
 export type ExtraKey = keyof typeof en
@@ -370,4 +372,6 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'chk.sentBack': 'ANM ने वापस भेजा: {note}',
   'dash.checked': 'इस महीने: {n} विज़िट · {v} ANM ने सत्यापित कीं',
   'dash.sentBack': '{n} ANM ने वापस भेजीं: देखने के लिए दबाइए',
+  'anm.arrived': 'मदद {n} मिनट में पहुँची (राष्ट्रीय लक्ष्य 20 मिनट, ग्रामीण इलाकों में 30)',
+  'anm.waiting': 'फ़ोन के बाद {n} मिनट से इंतज़ार',
 }

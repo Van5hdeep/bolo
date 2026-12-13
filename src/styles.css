@@ -2731,3 +2731,24 @@ button.check-line {
   background: var(--ok-tint);
   color: var(--ok);
 }
+
+/* ANM emergency card: time from the call to help arriving */
+.sos-arrival {
+  margin: 6px 0 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.sos-arrival.ok {
+  background: var(--ok-tint);
+  color: var(--ok);
+}
+.sos-arrival.slow,
+.sos-arrival.wait {
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.sos-arrival.late {
+  background: var(--danger-tint);
+  color: var(--danger);
+}

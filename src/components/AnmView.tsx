@@ -8,7 +8,7 @@ import { AnmWomen } from './AnmWomen'
 import type { RegistryRecord } from './AnmWomen'
 import { Logo } from './Logo'
 import { facilityLabel, outcomeLabel, stepLabel } from './SosCard'
-import { SOS_STEPS } from '../domain/emergency'
+import { arrivalTone, minutesBetween, SOS_STEPS } from '../domain/emergency'
 import type { Facility, Outcome } from '../domain/emergency'
 
 const EVERY_MS = 3000
@@ -141,6 +141,13 @@ export function AnmView({ user, lang, onLogout }: { user: DemoUser; lang: Lang; 
                     </li>
                   ))}
                 </ol>
+                {(() => {
+                  // time from the call to help arriving, against the national target
+                  const took = minutesBetween(steps.called, steps.arrived)
+                  if (took !== null) return <p className={`sos-arrival ${arrivalTone(took)}`}>{tx(lang, 'anm.arrived', { n: took })}</p>
+                  const waiting = !d.closedAt && steps.called ? minutesBetween(steps.called, new Date().toISOString()) : null
+                  return waiting !== null ? <p className="sos-arrival wait">{tx(lang, 'anm.waiting', { n: waiting })}</p> : null
+                })()}
                 {text(d.outcome) && (
                   <p className="sos-outcome">
                     ✓ {tx(lang, 'sos.outcome', { outcome: outcomeLabel(lang, text(d.outcome) as Outcome) })}

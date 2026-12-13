@@ -71,3 +71,15 @@ export type Facility = 'phc' | 'chc' | 'fru' | 'district' | 'private'
 export const FACILITIES: Facility[] = ['phc', 'chc', 'fru', 'district', 'private']
 export type Outcome = 'admitted' | 'referred_higher' | 'sent_home' | 'delivered'
 export const OUTCOMES: Outcome[] = ['admitted', 'referred_higher', 'sent_home', 'delivered']
+
+/** Whole minutes from one ISO time to another, never below 0; null if either is missing or not a time. */
+export function minutesBetween(from: string | null | undefined, to: string | null | undefined): number | null {
+  if (!from || !to) return null
+  const a = Date.parse(from)
+  const b = Date.parse(to)
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, Math.floor((b - a) / 60000)) : null
+}
+
+/** How long help took to arrive after the call: within 20 min is on target (30 in rural areas), then slow, then late. */
+export type ArrivalTone = 'ok' | 'slow' | 'late'
+export const arrivalTone = (minutes: number): ArrivalTone => (minutes <= 20 ? 'ok' : minutes <= LATE_AFTER_MIN ? 'slow' : 'late')
