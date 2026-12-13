@@ -19,6 +19,22 @@
 </p>
 
 <p align="center">
+  <img alt="Finalist" src="https://img.shields.io/badge/FINALIST-India%20Runs%20on%20Voice-0041ca?style=for-the-badge">
+</p>
+
+<p align="center">
+  <sub>One of 500 teams chosen from 100,000+ applications (0.5%), at the hackathon by</sub><br><br>
+  <a href="https://www.scaler.com/"><img alt="Scaler" src="docs/scaler-logo.svg" height="32"></a>
+  &nbsp;&nbsp;<b>×</b>&nbsp;&nbsp;
+  <a href="https://wisprflow.ai/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/wispr-flow-logo-white.svg">
+      <img alt="Wispr Flow" src="docs/wispr-flow-logo.svg" height="32">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <a href="#try-it-in-two-minutes">Try it</a> ·
   <a href="#what-it-does">What it does</a> ·
   <a href="#how-it-works">How it works</a> ·
