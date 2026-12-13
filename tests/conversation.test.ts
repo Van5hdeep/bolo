@@ -464,7 +464,7 @@ describe('conversation: a danger sign said while answering something else', () =
     let r = start('en')
     r = say(r, 'Geeta Kumari, ward 2, month 5, BP 118 over 72')
     r = say(r, 'weight 60 kg, TT both doses done')
-    expect(r.say).toContain('Noted: TT')
+    expect(r.say).toContain('Noted: Td')
     expect(r.say).toContain('weight 60 kg')
     expect(r.state.asking).toBe('hb')
   })

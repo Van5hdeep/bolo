@@ -191,6 +191,7 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
             <strong>{w.name}</strong>
           </button>
           {w.ward !== null && <span className="muted"> · ward {w.ward}</span>}
+          {text(last.rchId) && <span className="muted mono"> · RCH {text(last.rchId)}</span>}
           {w.hasRecord && w.status === 'new' && <span className="pill info">{tx(lang, 'anm.new')}</span>}
         </td>
         <td>{ashaName(w.ashaId)}</td>
@@ -250,7 +251,7 @@ function WomanRows({ w, user, lang, open, onToggle, onChange }: { w: WomanGroup;
                   const d = r.data
                   const aside = !!r.review
                   const more = [
-                    text(d.ttDoses) ? `TT ${text(d.ttDoses)}` : null,
+                    text(d.ttDoses) ? `Td ${text(d.ttDoses)}` : null,
                     text(d.ifaStatus) ? `IFA ${String(text(d.ifaStatus)).replace(/_/g, ' ')}` : null,
                     num(d.weightKg) !== null ? `${num(d.weightKg)} kg` : null,
                     num(d.heightCm) !== null ? `${num(d.heightCm)} cm` : null,

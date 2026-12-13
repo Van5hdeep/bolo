@@ -44,7 +44,7 @@ export const en = {
   'anm.col.received': 'Received',
   'anm.col.lastVisit': 'Last visit',
   'anm.col.visits': 'Visits',
-  'anm.col.more': 'TT · IFA · weight · height',
+  'anm.col.more': 'Td · IFA · weight · height',
   'anm.women': 'Women',
   'anm.visitCount': '{n} visits received',
   'anm.alsoBy': 'Also visited by {names}',
@@ -185,6 +185,8 @@ export const en = {
   'log.anmNote': 'Note from ANM',
   'log.signs': 'Danger signs',
   'log.rch': 'RCH ID',
+  'rch.error': 'Enter all 12 digits.',
+  'rch.hint': 'Optional, 12 digits',
   'demo.signalOn': 'Network on',
   'demo.signalOff': 'Network off',
 } as const
@@ -319,4 +321,6 @@ export const hi: Partial<Record<ExtraKey, string>> = {
   'log.anmNote': 'ANM का संदेश',
   'log.signs': 'ख़तरे के लक्षण',
   'log.rch': 'RCH आईडी',
+  'rch.error': 'पूरे 12 अंक लिखिए।',
+  'rch.hint': 'चाहें तो, 12 अंक',
 }

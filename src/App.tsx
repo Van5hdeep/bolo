@@ -403,6 +403,16 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
     reply(r.say, r.state.lang)
   }
 
+  /** The RCH ID typed on the record: kept on this visit, and carried to her next one. */
+  const setRch = (value: string | null) => {
+    const cur = engineRef.current
+    const visit = { ...cur.visit, rchId: value, source: { ...cur.visit.source } }
+    if (value) visit.source.rchId = { source: 'typed', confidence: 1 }
+    else delete visit.source.rchId
+    engineRef.current = { ...cur, visit }
+    setEngine(engineRef.current)
+  }
+
   const changeWoman = () => {
     recRef.current?.abort()
     speaker.cancel()
@@ -574,6 +584,7 @@ export default function App({ user, onLogout }: { user?: DemoUser; onLogout?: ()
             onNewVisit={newVisit}
             onSave={saveNow}
             onViewSaved={() => setScreen('saved')}
+            onRch={setRch}
           />
         </div>
       )}

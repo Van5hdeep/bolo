@@ -42,6 +42,7 @@ export interface ComparableVisit {
   para?: unknown
   previousCaesarean?: unknown
   husbandName?: unknown
+  rchId?: unknown
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -77,7 +78,7 @@ export function compareVisits(before: ComparableVisit, latest: ComparableVisit):
   // TT doses only go up
   const t0 = str(before.ttDoses)
   const t1 = str(latest.ttDoses)
-  if (t0 && t1 && t0 in TT_ORDER && t1 in TT_ORDER && TT_ORDER[t1] < TT_ORDER[t0]) add('ttDoses', 'TT doses', t0, t1, 'conflict', 'Fewer TT doses than at the visit before.')
+  if (t0 && t1 && t0 in TT_ORDER && t1 in TT_ORDER && TT_ORDER[t1] < TT_ORDER[t0]) add('ttDoses', 'Td doses', t0, t1, 'conflict', 'Fewer Td doses than at the visit before.')
 
   // facts about her that do not change
   const a0 = num(before.age)

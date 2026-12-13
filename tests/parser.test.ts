@@ -99,6 +99,11 @@ describe('parser: TT, IFA, symptoms, other', () => {
     expect(parse('TT nahi laga').ttDoses).toBe('0')
     expect(parse('dono', { expected: 'ttDoses' }).ttDoses).toBe('2')
   })
+  it('Td (the new name for TT) is read too', () => {
+    expect(parse('Td dono lag gaye').ttDoses).toBe('2')
+    expect(parse('td booster').ttDoses).toBe('booster')
+    expect(parse('Td nahi laga').ttDoses).toBe('0')
+  })
   it('ward number is not read as a TT dose', () => {
     expect(parse('TT lag gaye ward 2').ttDoses).toBeUndefined()
   })

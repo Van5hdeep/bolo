@@ -68,7 +68,7 @@ export const HB_KEYWORDS = N([
 ])
 export const HB_DONE_WORDS = N(['hui', 'hua', 'hue', 'ho gayi', 'ho gaya', 'ho gai', 'done', 'tested', 'हुई', 'हुआ', 'हो गई', 'हो गयी', 'हो गया'])
 
-export const TT_KEYWORDS = N(['tt', 'tika', 'teeka', 'tike', 'teeke', 'tetanus', 'injection', 'टीटी', 'टीका', 'टीके', 'इंजेक्शन'])
+export const TT_KEYWORDS = N(['tt', 'td', 'tika', 'teeka', 'tike', 'teeke', 'tetanus', 'injection', 'टीटी', 'टीडी', 'टीका', 'टीके', 'इंजेक्शन'])
 export const TT_PHRASES: Array<[TTDoses, string[]]> = [
   ['booster', N(['booster', 'boosters', 'बूस्टर'])],
   ['0', N(['nahi lage', 'nahi laga', 'nahin lage', 'nahi lagi', 'none', 'zero', 'koi nahi', 'not taken', 'not given', 'नहीं लगा', 'नहीं लगे', 'कोई नहीं'])],

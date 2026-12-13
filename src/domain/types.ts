@@ -88,6 +88,7 @@ export type SourceKey =
   | 'pulse'
   | 'weightKg'
   | 'heightCm'
+  | 'rchId'
   | 'hbTested'
   | 'hb'
   | 'urineTest'

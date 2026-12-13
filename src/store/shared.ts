@@ -164,6 +164,7 @@ export function mergeRegister(own: Woman[], shared: SharedWoman[], me: string): 
         para: numOr(lv?.para),
         previousCaesarean: typeof lv?.previousCaesarean === 'boolean' ? lv.previousCaesarean : null,
         heightCm: numOr(lv?.heightCm),
+        rchId: strOr(lv?.rchId),
         visitCount: s.visitCount,
         lastVisitDate: s.lastVisitDate,
         ashaId: s.ashaId,
