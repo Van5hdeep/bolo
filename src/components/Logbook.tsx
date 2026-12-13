@@ -13,6 +13,7 @@ import type { AnmNote, SharedWoman } from '../store/shared'
 import type { SosEvent } from '../store/sos'
 import type { SavedVisit } from '../store/visits'
 import type { VisitCheck } from '../domain/verify'
+import { starsText } from '../domain/rating'
 import { facilityLabel, outcomeLabel, stepLabel } from './SosCard'
 import { fmtDay } from './visitRows'
 
@@ -123,6 +124,20 @@ function SosItem({ s, lang }: { s: SosEvent; lang: Lang }) {
 const REPLY_KEY = { right: 'inbox.right', recheck: 'inbox.recheck', different: 'inbox.different' } as const
 
 function NoteItem({ n, lang }: { n: AnmNote; lang: Lang }) {
+  // a rating shows its stars and the ANM's own words (the stored text is only a one-language fallback)
+  if (n.rating) {
+    return (
+      <li className="log-item note">
+        <p className="log-item-head">
+          <b>{tx(lang, 'inbox.rating.title')}</b> · {dayTime(n.createdAt, lang)}
+        </p>
+        <p className="rating-stars" role="img" aria-label={tx(lang, 'anm.rate.stars', { n: n.rating.stars })}>
+          {starsText(n.rating.stars)}
+        </p>
+        {n.rating.comment && <blockquote className="rate-quote">“{n.rating.comment}”</blockquote>}
+      </li>
+    )
+  }
   return (
     <li className="log-item note">
       <p className="log-item-head">
