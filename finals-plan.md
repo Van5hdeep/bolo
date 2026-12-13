@@ -26,7 +26,7 @@ confirmed before we rely on it.
 - **Offline:** checked on the laptop-file register: "1 waiting" with the network switch off, then "All sent" and it appears on the ANM side. With an unreachable register, `/api/sync` and `/api/registry` answer 503, the phone keeps the visit pending, and the ANM view keeps its last list with a note.
 - The file register now re-reads `.data/registry.json` when another process (the seed script) changes it.
 
-**Not done on 13 Dec:** Supabase is **not verified live**. The table exists in the project, but `.env` holds the project's *publishable* key, which cannot read it; the *secret* key (`sb_secret_…`) is needed. Then `node scripts/registry-live-check.ts` must print all PASS. No Vercel link (stretch step).
+**Supabase is live and checked:** `node scripts/registry-live-check.ts` passes all lines, and a visit saved on the ASHA side appeared on the ANM side in about 1 s with the badge "Register: cloud (Supabase)". Table SQL (with the `service_role` grant) is in `scripts/registry.sql`. **Not done:** the Vercel preview link (stretch). The stage demo runs on localhost.
 
 **At the venue (5 h):**
 

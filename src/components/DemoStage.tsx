@@ -1,18 +1,28 @@
 import { useEffect, useState } from 'react'
 import { tx } from '../data/uiExtra'
-import { DB_NAME } from '../store/db'
+import { DB_NAME, STORES } from '../store/db'
 import { demoOffline, setDemoOffline } from '../store/sync'
 
 /** Keep the language choice; everything else the app keeps under bolo.* is demo data. */
 const KEEP_KEYS = ['bolo.language']
 
 async function clearBrowserData(): Promise<void> {
+  // Empty the stores rather than deleting the database: a delete waits for every open connection
+  // to close and can leave the reloaded frames waiting for ever.
   await new Promise<void>((done) => {
     if (typeof indexedDB === 'undefined') return done()
-    const req = indexedDB.deleteDatabase(DB_NAME)
-    const stop = setTimeout(done, 2500)
+    const stop = setTimeout(done, 4000)
     const end = () => (clearTimeout(stop), done())
-    req.onsuccess = req.onerror = req.onblocked = end
+    const open = indexedDB.open(DB_NAME)
+    open.onerror = open.onblocked = end
+    open.onsuccess = () => {
+      const db = open.result
+      const names = STORES.filter((n) => db.objectStoreNames.contains(n))
+      if (!names.length) return (db.close(), end())
+      const tx = db.transaction(names, 'readwrite')
+      for (const n of names) tx.objectStore(n).clear()
+      tx.oncomplete = tx.onerror = tx.onabort = () => (db.close(), end())
+    }
   })
   const keys: string[] = []
   for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i) as string)
